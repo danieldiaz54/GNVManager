@@ -37,6 +37,7 @@ async function main() {
       grossCalorificValue: 8884.2562,
       specificGravity: 0.5756,
       molarMass: 16.6708, // 0.5756 * 28.9625
+      compressibilityFactor: 0.998006,
       criticalPressure: 46.0,
       criticalTemperature: 191.0
     },
@@ -47,6 +48,7 @@ async function main() {
       grossCalorificValue: 8940.7667,
       specificGravity: 0.5600,
       molarMass: 16.2190, // 0.5600 * 28.9625
+      compressibilityFactor: 0.998021,
       criticalPressure: 46.0,
       criticalTemperature: 191.0
     }

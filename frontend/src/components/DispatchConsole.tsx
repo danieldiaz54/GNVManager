@@ -1,8 +1,7 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { thermodynamicsService, TransferResult, GasProfileDTO } from '../core/api/thermodynamic.service';
 import { StorageService, StorageModuleDTO } from '../core/api/storage.service';
 import { psiToBar, celsiusToKelvin, barToPsi } from '../core/utils/UnitConversion';
-import { MODULE_PRESETS } from '../domain/modulePresets';
 import { DEFAULT_GAS_PROFILES, GasProfilePreset } from '../domain/gasPresets';
 import { SaveRackDTO } from '../core/api/reconciliation.service';
 import { 
@@ -10,25 +9,16 @@ import {
   Thermometer, 
   Check, 
   ChevronDown, 
-  ChevronUp, 
   ChevronRight,
   Sliders, 
   RotateCcw, 
-  Layers, 
   Box, 
   Building2,
   Truck,
   ArrowRight, 
-  Award, 
   AlertTriangle, 
   Flame,
-  Info,
-  DollarSign,
-  FileText,
-  Activity,
-  CheckCircle2,
-  TrendingDown,
-  Sparkles
+  CheckCircle2
 } from 'lucide-react';
 
 export type FlowType = 'CARGUE' | 'DESCARGUE';
@@ -252,7 +242,6 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
   }, [activePositions]);
 
   const deltaPressure = headerPf - headerPi;
-  const absDeltaPressureBar = Math.abs(pressureUnit === 'psi' ? psiToBar(deltaPressure) : deltaPressure);
 
   // Verificación de estado en reposo con valores en 0
   const hasZeroPressures = useMemo(() => {
@@ -261,7 +250,6 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
 
   // Estimación de Aforo: Condición de Entrega (P_reposo >= 230 bar)
   const isAforoConforme = avgStabilizedPressureBar >= 230;
-  const aforoConstant = absDeltaPressureBar > 0 ? (totalVolume_Sm3 / absDeltaPressureBar) : 0;
 
   // Toggle de cilindros individuales
   const togglePositionActive = (id: number) => {

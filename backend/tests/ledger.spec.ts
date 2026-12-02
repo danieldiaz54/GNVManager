@@ -79,7 +79,7 @@ describe('Append-Only Ledger Integrity', () => {
     // First sale event appended
     const updated1 = await useCase.execute('rec-test-01', 50.0);
     expect(updated1.events).toHaveLength(1);
-    expect(updated1.events?.[0].saleVolumeSm3).toBe(50.0);
+    expect(updated1.events?.[0]?.saleVolumeSm3).toBe(50.0);
     // Base physical calculated volume must remain unaltered
     expect(updated1.calculatedVolumeSm3).toBe(155.2);
     expect(updated1.calculatedMassKg).toBe(120.5);
@@ -87,8 +87,8 @@ describe('Append-Only Ledger Integrity', () => {
     // Second sale event appended (audit trail)
     const updated2 = await useCase.execute('rec-test-01', 30.5);
     expect(updated2.events).toHaveLength(2);
-    expect(updated2.events?.[0].saleVolumeSm3).toBe(50.0);
-    expect(updated2.events?.[1].saleVolumeSm3).toBe(30.5);
+    expect(updated2.events?.[0]?.saleVolumeSm3).toBe(50.0);
+    expect(updated2.events?.[1]?.saleVolumeSm3).toBe(30.5);
 
     // Ensure base thermodynamic values are still untouched
     expect(updated2.calculatedVolumeSm3).toBe(155.2);

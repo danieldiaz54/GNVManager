@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { 
   X, 
@@ -8,13 +8,10 @@ import {
   Trash2, 
   Gauge, 
   Scale, 
-  ShieldCheck, 
   Wrench, 
   Thermometer, 
   Calendar,
-  Layers,
-  CheckCircle2,
-  Info
+  Layers
 } from 'lucide-react';
 import { StorageModuleDTO } from '../core/api/storage.service';
 

@@ -7,6 +7,7 @@ export interface GasComposition {
   molarMass: number; // g/mol
   criticalPressure: number; // bar
   criticalTemperature: number; // K
+  standardZFactor?: number; // Factor Z estándar pre-calculado (opcional)
 }
 
 export interface TransferResult {

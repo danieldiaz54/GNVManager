@@ -743,7 +743,7 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                 </div>
               </div>
 
-              {/* Selector de Fuente de Gas (Cromatografía) */}
+              {/* Selector de Fuente de Gas */}
               <div className="p-4 rounded-lg bg-[var(--color-canvas)] border border-[var(--color-border)] space-y-2 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between gap-1 mb-1.5">
@@ -752,7 +752,7 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                       Fuente de Gas:
                     </label>
                     <span className="font-mono text-xs font-bold text-[var(--color-accent)]">
-                      CH₄: {activeGas.methanePercentage ? `${activeGas.methanePercentage.toFixed(2)}%` : '96.37%'}
+                      M: {activeGas.molarMass ? `${activeGas.molarMass.toFixed(2)} g/mol` : '16.67 g/mol'}
                     </span>
                   </div>
                   <select
@@ -766,8 +766,14 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                   </select>
                 </div>
                 <div className="flex items-center justify-between text-[10px] font-mono text-[var(--color-text-secondary)] pt-1 border-t border-[var(--color-border)]">
-                  <span>Gr: {activeGas.specificGravity ? activeGas.specificGravity.toFixed(4) : '0.5756'}</span>
-                  <span>{activeGas.grossCalorificValue ? `${activeGas.grossCalorificValue.toFixed(0)} kcal/m³` : '8,884 kcal/m³'}</span>
+                  <span>Pc: {activeGas.criticalPressure.toFixed(2)} bar • Tc: {activeGas.criticalTemperature.toFixed(2)} K</span>
+                  <span>
+                    {activeGas.compressibilityFactor
+                      ? `Z std: ${activeGas.compressibilityFactor.toFixed(6)}`
+                      : activeGas.specificGravity
+                        ? `Gr: ${activeGas.specificGravity.toFixed(4)}`
+                        : 'Z std: Automático'}
+                  </span>
                 </div>
               </div>
 

@@ -86,8 +86,8 @@ model GasProfile {
   reportDate   DateTime?
   reportNumber String?
 
-  // Componentes Principales (% mol)
-  methanePercentage       Float // C1
+  // Componentes Principales (% mol) - opcionales para compatibilidad histórica
+  methanePercentage       Float? // C1
   ethanePercentage        Float? // C2
   propanePercentage       Float? // C3
   isoButanePercentage     Float? // i-C4
@@ -103,7 +103,7 @@ model GasProfile {
 
   // Propiedades Físicas / Termodinámicas
   grossCalorificValue   Float? // Poder Calorífico Superior (BTU/ft3 o MJ/m3)
-  specificGravity       Float // Gravedad Específica
+  specificGravity       Float? // Gravedad Específica (opcional)
   molarMass             Float // Masa Molar (g/mol)
   compressibilityFactor Float? // Factor de Compresibilidad (Z a condiciones estándar)
   wobbeIndex            Float? // Índice de Wobbe

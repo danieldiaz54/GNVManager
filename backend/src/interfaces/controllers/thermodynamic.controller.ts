@@ -58,7 +58,8 @@ export class ThermodynamicController {
         return {
           molarMass: profile.molarMass,
           criticalPressure: profile.criticalPressure,
-          criticalTemperature: profile.criticalTemperature
+          criticalTemperature: profile.criticalTemperature,
+          standardZFactor: profile.compressibilityFactor ?? undefined
         };
       }
     } catch (e) {
@@ -121,7 +122,8 @@ export class ThermodynamicController {
           profileMap.set(p.id, {
             molarMass: p.molarMass,
             criticalPressure: p.criticalPressure,
-            criticalTemperature: p.criticalTemperature
+            criticalTemperature: p.criticalTemperature,
+            standardZFactor: p.compressibilityFactor ?? undefined
           });
         }
       }

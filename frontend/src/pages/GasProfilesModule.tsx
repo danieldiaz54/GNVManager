@@ -9,8 +9,7 @@ import {
   AlertCircle,
   Flame,
   Edit2,
-  Trash2,
-  Calculator
+  Trash2
 } from 'lucide-react';
 
 interface GasProfileFormState {
@@ -19,7 +18,6 @@ interface GasProfileFormState {
   criticalPressure: string;
   criticalTemperature: string;
   compressibilityFactor: string;
-  specificGravity: string;
 }
 
 const EMPTY_FORM: GasProfileFormState = {
@@ -28,7 +26,6 @@ const EMPTY_FORM: GasProfileFormState = {
   criticalPressure: '',
   criticalTemperature: '',
   compressibilityFactor: '',
-  specificGravity: '',
 };
 
 export default function GasProfilesModule() {
@@ -81,7 +78,6 @@ export default function GasProfilesModule() {
       criticalPressure: profile.criticalPressure ? String(profile.criticalPressure) : '',
       criticalTemperature: profile.criticalTemperature ? String(profile.criticalTemperature) : '',
       compressibilityFactor: profile.compressibilityFactor ? String(profile.compressibilityFactor) : '',
-      specificGravity: profile.specificGravity ? String(profile.specificGravity) : '',
     });
     setFormError(null);
     setIsEditing(profile.id);
@@ -99,31 +95,12 @@ export default function GasProfilesModule() {
     }
   };
 
-  const handleEstimateFromGravity = () => {
-    const g = parseFloat(formData.specificGravity);
-    if (!Number.isFinite(g) || g <= 0) {
-      setFormError('Ingresa una gravedad específica mayor a 0 para estimar los parámetros.');
-      return;
-    }
-    setFormError(null);
-    const molarMass = (g * 28.9625).toFixed(4);
-    const criticalPressure = ((756.8 - 131.0 * g - 3.6 * g * g) * 0.0689476).toFixed(2);
-    const criticalTemperature = ((169.2 + 349.5 * g - 74.0 * g * g) * (5 / 9)).toFixed(2);
-    setFormData(prev => ({
-      ...prev,
-      molarMass,
-      criticalPressure,
-      criticalTemperature,
-    }));
-  };
-
   const handleSave = async () => {
     const trimmedName = formData.name.trim();
     const molarMass = parseFloat(formData.molarMass);
     const criticalPressure = parseFloat(formData.criticalPressure);
     const criticalTemperature = parseFloat(formData.criticalTemperature);
     const zFactor = parseFloat(formData.compressibilityFactor);
-    const gravity = parseFloat(formData.specificGravity);
 
     if (!trimmedName) {
       setFormError('El nombre de la fuente de gas es obligatorio.');
@@ -144,7 +121,6 @@ export default function GasProfilesModule() {
       criticalPressure,
       criticalTemperature,
       compressibilityFactor: Number.isFinite(zFactor) && zFactor > 0 ? zFactor : null,
-      specificGravity: Number.isFinite(gravity) && gravity > 0 ? gravity : null,
     };
 
     try {
@@ -244,22 +220,6 @@ export default function GasProfilesModule() {
             {renderNumberInput('Presión Crítica (bar)', 'criticalPressure', 'Ej: 46.0', true)}
             {renderNumberInput('Temp. Crítica (K)', 'criticalTemperature', 'Ej: 191.0', true)}
             {renderNumberInput('Factor Z Estándar', 'compressibilityFactor', 'Ej: 0.998006', false)}
-          </div>
-        </div>
-
-        <div className="p-4 rounded-md border border-[var(--color-border)] bg-[var(--color-canvas)]">
-          <div className="flex flex-col sm:flex-row sm:items-end gap-3 justify-between">
-            <div className="flex-1 max-w-xs">
-              {renderNumberInput('Gravedad Específica (Opcional)', 'specificGravity', 'Ej: 0.5756', false)}
-            </div>
-            <button
-              type="button"
-              onClick={handleEstimateFromGravity}
-              className="flex items-center justify-center gap-1.5 px-3.5 h-9 text-xs font-semibold border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)] rounded cursor-pointer transition-colors w-full sm:w-auto"
-            >
-              <Calculator className="w-3.5 h-3.5 text-[var(--color-accent)]" />
-              Estimar desde gravedad específica
-            </button>
           </div>
         </div>
       </div>
@@ -386,7 +346,6 @@ export default function GasProfilesModule() {
                     <th className="py-3 px-4 font-bold text-right">Presión Crítica (bar)</th>
                     <th className="py-3 px-4 font-bold text-right">Temp. Crítica (K)</th>
                     <th className="py-3 px-4 font-bold text-right">Factor Z Estándar</th>
-                    <th className="py-3 px-4 font-bold text-right">Gravedad Esp.</th>
                     <th className="py-3 px-5 font-bold text-center w-24">Acciones</th>
                   </tr>
                 </thead>
@@ -417,10 +376,6 @@ export default function GasProfilesModule() {
 
                       <td className="py-3.5 px-4 text-right text-[var(--color-accent)] font-semibold">
                         {profile.compressibilityFactor ? profile.compressibilityFactor.toFixed(6) : 'Automático'}
-                      </td>
-
-                      <td className="py-3.5 px-4 text-right text-[var(--color-text-secondary)]">
-                        {profile.specificGravity ? profile.specificGravity.toFixed(4) : '—'}
                       </td>
 
                       <td className="py-3.5 px-5 text-center">

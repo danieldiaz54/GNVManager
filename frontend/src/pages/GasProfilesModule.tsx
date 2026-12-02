@@ -198,7 +198,7 @@ export default function GasProfilesModule() {
   );
 
   const renderForm = () => (
-    <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg p-6 space-y-6 animate-fade-in shadow-xs mb-6">
+    <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg p-6 space-y-6 shadow-xs mb-6">
       <div className="flex items-center justify-between pb-4 border-b border-[var(--color-border)]">
         <h3 className="text-base font-sans font-semibold text-[var(--color-text-primary)]">
           {isCreating ? 'Registrar Nueva Fuente de Gas' : 'Editar Fuente de Gas'}
@@ -285,7 +285,7 @@ export default function GasProfilesModule() {
   );
 
   return (
-    <div className="w-full space-y-6 animate-fade-in py-4 px-2 sm:px-4 font-sans">
+    <div className="w-full space-y-6 py-4 px-2 sm:px-4 font-sans">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-5 border-b border-[var(--color-border)] gap-4">
         <div className="flex items-center gap-3">
           <div className="p-2.5 rounded-lg bg-[var(--color-canvas)] border border-[var(--color-border)] text-[var(--color-accent)]">
@@ -328,7 +328,7 @@ export default function GasProfilesModule() {
             <span className="text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider">
               Listado de Fuentes Existentes
             </span>
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--color-canvas)] border border-[var(--color-border)] text-[var(--color-text-primary)] font-bold">
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--color-canvas)] border border-[var(--color-border)] text-[var(--color-text-primary)] font-bold">
               {filteredProfiles.length} {filteredProfiles.length === 1 ? 'fuente' : 'fuentes'}
             </span>
           </div>
@@ -358,8 +358,8 @@ export default function GasProfilesModule() {
       {!isCreating && !isEditing && (
         <div>
           {loading ? (
-            <div className="py-24 text-center text-[var(--color-text-secondary)] text-xs font-mono animate-pulse border border-[var(--color-border)] rounded-lg bg-[var(--color-surface)]">
-              [ Consultando fuentes de gas... ]
+            <div className="py-16 text-center text-[var(--color-text-secondary)] text-xs font-mono border border-[var(--color-border)] rounded-lg bg-[var(--color-surface)]">
+              Cargando fuentes de gas...
             </div>
           ) : profiles.length === 0 ? (
             <div className="py-16 text-center text-[var(--color-text-secondary)] text-xs border border-dashed border-[var(--color-border)] rounded-md bg-[var(--color-canvas)] font-mono">

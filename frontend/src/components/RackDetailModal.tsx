@@ -77,10 +77,10 @@ export default function RackDetailModal({ record, onClose, onBackToLedger, onAdd
   const toCelsius = (k: number) => (k - 273.15).toFixed(1);
 
   return (
-    <div className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-6 lg:p-8 animate-fade-in">
-      {/* Dark & Blurred Backdrop */}
+    <div className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-6 lg:p-8">
+      {/* Dark Backdrop */}
       <div 
-        className="absolute inset-0 bg-black/40 backdrop-blur-sm transition-opacity duration-300" 
+        className="absolute inset-0 bg-black/55" 
         onClick={onClose} 
       />
 
@@ -419,7 +419,7 @@ export default function RackDetailModal({ record, onClose, onBackToLedger, onAdd
               {/* View 2: Physical Matrix (4x3 rack with slot 2 empty) */}
               {viewTab === 'matrix' && (
                 <div className="space-y-4">
-                  <p className="text-sm text-[var(--color-text-secondary)] italic">
+                  <p className="text-sm text-[var(--color-text-secondary)]">
                     Disposición física del rack de 11 posiciones (4 filas x 3 columnas, espacio vacío en posición superior central):
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
@@ -508,7 +508,7 @@ function renderSlot(children: ReconciliationRecord[], positionNumber: number) {
         <span className="text-xs font-mono font-bold text-[var(--color-text-secondary)]">
           POS-{positionNumber.toString().padStart(2, '0')}
         </span>
-        <span className="text-[10px] text-[var(--color-text-secondary)] italic mt-1">No registrada</span>
+        <span className="text-[10px] text-[var(--color-text-secondary)] mt-1">No registrada</span>
       </div>
     );
   }

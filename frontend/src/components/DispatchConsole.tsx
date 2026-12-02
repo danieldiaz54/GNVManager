@@ -16,7 +16,6 @@ import {
   Box, 
   Building2,
   Truck,
-  ArrowRight, 
   AlertTriangle, 
   Flame,
   CheckCircle2
@@ -436,9 +435,9 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
             </div>
 
             {/* Presiones de Entrada */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
-              <div className="p-5 sm:p-6 rounded-lg bg-[var(--color-canvas)] border border-[var(--color-border)] shadow-none flex flex-col justify-between">
-                <span className="text-xs font-mono text-[var(--color-text-secondary)] uppercase block mb-3 tracking-widest">
+            <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-[var(--color-border)] border border-[var(--color-border)] rounded-md bg-[var(--color-surface)]">
+              <div className="p-4 sm:p-5 flex flex-col justify-between">
+                <span className="text-xs font-medium text-[var(--color-text-secondary)] block mb-2.5">
                   P1 Inicial
                 </span>
                 <div className="flex items-baseline gap-2 border-b border-[var(--color-border)] pb-2 mb-3">
@@ -496,8 +495,8 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                 </div>
               </div>
 
-              <div className="p-5 sm:p-6 rounded-lg bg-[var(--color-canvas)] border border-[var(--color-border)] shadow-none flex flex-col justify-between">
-                <span className="text-xs font-mono text-[var(--color-text-secondary)] uppercase block mb-3 tracking-widest">
+              <div className="p-4 sm:p-5 flex flex-col justify-between">
+                <span className="text-xs font-medium text-[var(--color-text-secondary)] block mb-2.5">
                   P2 Final
                 </span>
                 <div className="flex items-baseline gap-2 border-b border-[var(--color-border)] pb-2 mb-3">
@@ -563,10 +562,10 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
             </div>
 
             {/* Selectores Instrumentales: Módulo de Almacenamiento y Fuente de Gas en 2 Columnas */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1 relative z-30">
+            <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[var(--color-border)] border border-[var(--color-border)] rounded-md bg-[var(--color-surface)] relative z-30">
               
               {/* Selector de Módulo de Almacenamiento */}
-              <div className="p-4 rounded-lg bg-[var(--color-canvas)] border border-[var(--color-border)] space-y-2 flex flex-col justify-between relative z-40">
+              <div className="p-4 space-y-2.5 flex flex-col justify-between relative z-40">
                 <div>
                   <div className="flex items-center justify-between gap-1 mb-1.5">
                     <label className="text-[11px] font-bold text-[var(--color-text-secondary)] uppercase tracking-wider flex items-center gap-1.5">
@@ -613,7 +612,7 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                           <button
                             type="button"
                             onClick={() => setOpenModuleCategory(prev => prev === 'ESTACIONARIA' ? null : 'ESTACIONARIA')}
-                            className="w-full px-3 py-2.5 flex items-center justify-between text-xs font-semibold bg-[#f7f6f3] dark:bg-[#27272a] hover:bg-[#eaeaea] dark:hover:bg-[#3f3f46] transition-colors text-left cursor-pointer"
+                            className="w-full px-3 py-2.5 flex items-center justify-between text-xs font-semibold bg-[#f4f5f7] dark:bg-[#27272a] hover:bg-[#e2e8f0] dark:hover:bg-[#3f3f46] transition-colors text-left cursor-pointer"
                           >
                             <div className="flex items-center gap-2">
                               <Building2 className="w-3.5 h-3.5 text-[var(--color-accent)]" />
@@ -634,7 +633,7 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                           {openModuleCategory === 'ESTACIONARIA' && (
                             <div className="max-h-48 overflow-y-auto divide-y divide-[var(--color-border)] bg-white dark:bg-[#18181b]">
                               {stationaryModules.length === 0 ? (
-                                <div className="px-4 py-2 text-[11px] text-[var(--color-text-secondary)] italic bg-white dark:bg-[#18181b]">
+                                <div className="px-4 py-2 text-[11px] text-[var(--color-text-secondary)] bg-white dark:bg-[#18181b]">
                                   No hay cascadas estacionarias registradas
                                 </div>
                               ) : (
@@ -652,7 +651,7 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                                       className={`w-full px-4 py-2.5 flex items-center justify-between text-xs font-mono transition-colors text-left cursor-pointer ${
                                         isSelected 
                                           ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)] font-bold' 
-                                          : 'bg-white dark:bg-[#18181b] text-[var(--color-text-primary)] hover:bg-[#f9f9f8] dark:hover:bg-[#27272a]'
+                                          : 'bg-white dark:bg-[#18181b] text-[var(--color-text-primary)] hover:bg-[#f1f5f9] dark:hover:bg-[#27272a]'
                                       }`}
                                     >
                                       <span className="truncate">{m.name.replace(/\s*\(\d+(\.\d+)?\s*m³\)/i, '').trim()}</span>
@@ -673,7 +672,7 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                           <button
                             type="button"
                             onClick={() => setOpenModuleCategory(prev => prev === 'TRANSPORTE' ? null : 'TRANSPORTE')}
-                            className="w-full px-3 py-2.5 flex items-center justify-between text-xs font-semibold bg-[#f7f6f3] dark:bg-[#27272a] hover:bg-[#eaeaea] dark:hover:bg-[#3f3f46] transition-colors text-left cursor-pointer"
+                            className="w-full px-3 py-2.5 flex items-center justify-between text-xs font-semibold bg-[#f4f5f7] dark:bg-[#27272a] hover:bg-[#e2e8f0] dark:hover:bg-[#3f3f46] transition-colors text-left cursor-pointer"
                           >
                             <div className="flex items-center gap-2">
                               <Truck className="w-3.5 h-3.5 text-[var(--color-accent)]" />
@@ -694,7 +693,7 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                           {openModuleCategory === 'TRANSPORTE' && (
                             <div className="max-h-48 overflow-y-auto divide-y divide-[var(--color-border)] bg-white dark:bg-[#18181b]">
                               {transportModules.length === 0 ? (
-                                <div className="px-4 py-2 text-[11px] text-[var(--color-text-secondary)] italic bg-white dark:bg-[#18181b]">
+                                <div className="px-4 py-2 text-[11px] text-[var(--color-text-secondary)] bg-white dark:bg-[#18181b]">
                                   No hay módulos de transporte registrados
                                 </div>
                               ) : (
@@ -712,7 +711,7 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                                       className={`w-full px-4 py-2.5 flex items-center justify-between text-xs font-mono transition-colors text-left cursor-pointer ${
                                         isSelected 
                                           ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)] font-bold' 
-                                          : 'bg-white dark:bg-[#18181b] text-[var(--color-text-primary)] hover:bg-[#f9f9f8] dark:hover:bg-[#27272a]'
+                                          : 'bg-white dark:bg-[#18181b] text-[var(--color-text-primary)] hover:bg-[#f1f5f9] dark:hover:bg-[#27272a]'
                                       }`}
                                     >
                                       <span className="truncate">{m.name.replace(/\s*\(\d+(\.\d+)?\s*m³\)/i, '').trim()}</span>
@@ -734,12 +733,12 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                 </div>
                 <div className="flex items-center justify-between text-[10px] font-mono text-[var(--color-text-secondary)] pt-1 border-t border-[var(--color-border)]">
                   <span>{totalCylindersCount} {activeModule?.type === 'TRANSPORTE' ? 'tubos jumbo' : 'cilindros'}</span>
-                  <span>{activeModule?.workingPressureBar || 250} bar • {capacityPerCylinder.toFixed(0)} L/u</span>
+                  <span>{activeModule?.workingPressureBar || 250} bar / {capacityPerCylinder.toFixed(0)} L por unidad</span>
                 </div>
               </div>
 
               {/* Selector de Fuente de Gas */}
-              <div className="p-4 rounded-lg bg-[var(--color-canvas)] border border-[var(--color-border)] space-y-2 flex flex-col justify-between">
+              <div className="p-4 space-y-2.5 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between gap-1 mb-1.5">
                     <label className="text-[11px] font-bold text-[var(--color-text-secondary)] uppercase tracking-wider flex items-center gap-1.5">
@@ -761,7 +760,7 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                   </select>
                 </div>
                 <div className="flex items-center justify-between text-[10px] font-mono text-[var(--color-text-secondary)] pt-1 border-t border-[var(--color-border)]">
-                  <span>Pc: {activeGas.criticalPressure.toFixed(2)} bar • Tc: {activeGas.criticalTemperature.toFixed(2)} K</span>
+                  <span>Pc {activeGas.criticalPressure.toFixed(2)} bar, Tc {activeGas.criticalTemperature.toFixed(2)} K</span>
                   <span>
                     {activeGas.compressibilityFactor
                       ? `Z std: ${activeGas.compressibilityFactor.toFixed(6)}`
@@ -789,8 +788,8 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
             </div>
 
             {/* Carga Neta Normalizada */}
-            <div className="p-4 sm:p-6 rounded-lg bg-[var(--color-canvas)] border border-[var(--color-border)] shadow-none">
-              <span className="text-xs font-mono text-[var(--color-text-secondary)] uppercase tracking-widest block mb-3 sm:mb-4">
+            <div className="pb-5 border-b border-[var(--color-border)]">
+              <span className="text-xs font-medium text-[var(--color-text-secondary)] block mb-2.5">
                 Volumen Transferido
               </span>
               <div className="flex items-baseline gap-2 sm:gap-3 mt-1 border-b border-[var(--color-border)] pb-3 sm:pb-4 mb-3 sm:mb-4">
@@ -886,7 +885,6 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
           ) : (
             <>
               <span>Asentar Operación en Cuenta de Balance</span>
-              <ArrowRight className="w-5 h-5" />
             </>
           )}
         </button>

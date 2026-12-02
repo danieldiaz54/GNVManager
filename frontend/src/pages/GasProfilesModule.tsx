@@ -9,8 +9,7 @@ import {
   AlertCircle,
   Flame,
   Edit2,
-  Trash2,
-  Calculator
+  Trash2
 } from 'lucide-react';
 
 interface GasProfileFormState {
@@ -19,7 +18,6 @@ interface GasProfileFormState {
   criticalPressure: string;
   criticalTemperature: string;
   compressibilityFactor: string;
-  specificGravity: string;
 }
 
 const EMPTY_FORM: GasProfileFormState = {
@@ -28,7 +26,6 @@ const EMPTY_FORM: GasProfileFormState = {
   criticalPressure: '',
   criticalTemperature: '',
   compressibilityFactor: '',
-  specificGravity: '',
 };
 
 export default function GasProfilesModule() {
@@ -81,7 +78,6 @@ export default function GasProfilesModule() {
       criticalPressure: profile.criticalPressure ? String(profile.criticalPressure) : '',
       criticalTemperature: profile.criticalTemperature ? String(profile.criticalTemperature) : '',
       compressibilityFactor: profile.compressibilityFactor ? String(profile.compressibilityFactor) : '',
-      specificGravity: profile.specificGravity ? String(profile.specificGravity) : '',
     });
     setFormError(null);
     setIsEditing(profile.id);
@@ -99,31 +95,12 @@ export default function GasProfilesModule() {
     }
   };
 
-  const handleEstimateFromGravity = () => {
-    const g = parseFloat(formData.specificGravity);
-    if (!Number.isFinite(g) || g <= 0) {
-      setFormError('Ingresa una gravedad específica mayor a 0 para estimar los parámetros.');
-      return;
-    }
-    setFormError(null);
-    const molarMass = (g * 28.9625).toFixed(4);
-    const criticalPressure = ((756.8 - 131.0 * g - 3.6 * g * g) * 0.0689476).toFixed(2);
-    const criticalTemperature = ((169.2 + 349.5 * g - 74.0 * g * g) * (5 / 9)).toFixed(2);
-    setFormData(prev => ({
-      ...prev,
-      molarMass,
-      criticalPressure,
-      criticalTemperature,
-    }));
-  };
-
   const handleSave = async () => {
     const trimmedName = formData.name.trim();
     const molarMass = parseFloat(formData.molarMass);
     const criticalPressure = parseFloat(formData.criticalPressure);
     const criticalTemperature = parseFloat(formData.criticalTemperature);
     const zFactor = parseFloat(formData.compressibilityFactor);
-    const gravity = parseFloat(formData.specificGravity);
 
     if (!trimmedName) {
       setFormError('El nombre de la fuente de gas es obligatorio.');
@@ -144,7 +121,6 @@ export default function GasProfilesModule() {
       criticalPressure,
       criticalTemperature,
       compressibilityFactor: Number.isFinite(zFactor) && zFactor > 0 ? zFactor : null,
-      specificGravity: Number.isFinite(gravity) && gravity > 0 ? gravity : null,
     };
 
     try {
@@ -198,7 +174,7 @@ export default function GasProfilesModule() {
   );
 
   const renderForm = () => (
-    <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg p-6 space-y-6 animate-fade-in shadow-xs mb-6">
+    <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg p-6 space-y-6 shadow-xs mb-6">
       <div className="flex items-center justify-between pb-4 border-b border-[var(--color-border)]">
         <h3 className="text-base font-sans font-semibold text-[var(--color-text-primary)]">
           {isCreating ? 'Registrar Nueva Fuente de Gas' : 'Editar Fuente de Gas'}
@@ -246,22 +222,6 @@ export default function GasProfilesModule() {
             {renderNumberInput('Factor Z Estándar', 'compressibilityFactor', 'Ej: 0.998006', false)}
           </div>
         </div>
-
-        <div className="p-4 rounded-md border border-[var(--color-border)] bg-[var(--color-canvas)]">
-          <div className="flex flex-col sm:flex-row sm:items-end gap-3 justify-between">
-            <div className="flex-1 max-w-xs">
-              {renderNumberInput('Gravedad Específica (Opcional)', 'specificGravity', 'Ej: 0.5756', false)}
-            </div>
-            <button
-              type="button"
-              onClick={handleEstimateFromGravity}
-              className="flex items-center justify-center gap-1.5 px-3.5 h-9 text-xs font-semibold border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)] rounded cursor-pointer transition-colors w-full sm:w-auto"
-            >
-              <Calculator className="w-3.5 h-3.5 text-[var(--color-accent)]" />
-              Estimar desde gravedad específica
-            </button>
-          </div>
-        </div>
       </div>
 
       <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 pt-4 border-t border-[var(--color-border)]">
@@ -285,7 +245,7 @@ export default function GasProfilesModule() {
   );
 
   return (
-    <div className="w-full space-y-6 animate-fade-in py-4 px-2 sm:px-4 font-sans">
+    <div className="w-full space-y-6 py-4 px-2 sm:px-4 font-sans">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-5 border-b border-[var(--color-border)] gap-4">
         <div className="flex items-center gap-3">
           <div className="p-2.5 rounded-lg bg-[var(--color-canvas)] border border-[var(--color-border)] text-[var(--color-accent)]">
@@ -328,7 +288,7 @@ export default function GasProfilesModule() {
             <span className="text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider">
               Listado de Fuentes Existentes
             </span>
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--color-canvas)] border border-[var(--color-border)] text-[var(--color-text-primary)] font-bold">
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--color-canvas)] border border-[var(--color-border)] text-[var(--color-text-primary)] font-bold">
               {filteredProfiles.length} {filteredProfiles.length === 1 ? 'fuente' : 'fuentes'}
             </span>
           </div>
@@ -358,8 +318,8 @@ export default function GasProfilesModule() {
       {!isCreating && !isEditing && (
         <div>
           {loading ? (
-            <div className="py-24 text-center text-[var(--color-text-secondary)] text-xs font-mono animate-pulse border border-[var(--color-border)] rounded-lg bg-[var(--color-surface)]">
-              [ Consultando fuentes de gas... ]
+            <div className="py-16 text-center text-[var(--color-text-secondary)] text-xs font-mono border border-[var(--color-border)] rounded-lg bg-[var(--color-surface)]">
+              Cargando fuentes de gas...
             </div>
           ) : profiles.length === 0 ? (
             <div className="py-16 text-center text-[var(--color-text-secondary)] text-xs border border-dashed border-[var(--color-border)] rounded-md bg-[var(--color-canvas)] font-mono">
@@ -386,7 +346,6 @@ export default function GasProfilesModule() {
                     <th className="py-3 px-4 font-bold text-right">Presión Crítica (bar)</th>
                     <th className="py-3 px-4 font-bold text-right">Temp. Crítica (K)</th>
                     <th className="py-3 px-4 font-bold text-right">Factor Z Estándar</th>
-                    <th className="py-3 px-4 font-bold text-right">Gravedad Esp.</th>
                     <th className="py-3 px-5 font-bold text-center w-24">Acciones</th>
                   </tr>
                 </thead>
@@ -417,10 +376,6 @@ export default function GasProfilesModule() {
 
                       <td className="py-3.5 px-4 text-right text-[var(--color-accent)] font-semibold">
                         {profile.compressibilityFactor ? profile.compressibilityFactor.toFixed(6) : 'Automático'}
-                      </td>
-
-                      <td className="py-3.5 px-4 text-right text-[var(--color-text-secondary)]">
-                        {profile.specificGravity ? profile.specificGravity.toFixed(4) : '—'}
                       </td>
 
                       <td className="py-3.5 px-5 text-center">

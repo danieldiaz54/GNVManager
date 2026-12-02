@@ -82,7 +82,7 @@ export default function ReconciliationLedger({
   const isNormalTolerance = Math.abs(globalMermaPercent) <= 2.0;
 
   return (
-    <div className="space-y-8 animate-fade-in w-full font-sans">
+    <div className="space-y-8 w-full font-sans">
       
       {/* 1. Tarjetas Ejecutivas FinOps (Bento Cards de Control Operacional Adaptables) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
@@ -251,7 +251,7 @@ export default function ReconciliationLedger({
                             {opType}
                           </span>
                           {isCargue && (
-                            <span className={`inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-widest ${
+                            <span className={`inline-flex items-center gap-1 text-[10px] font-semibold tracking-normal ${
                               isEstimatedConforme ? 'text-[var(--color-alert-green-text)]' : 'text-[var(--color-alert-red-text)]'
                             }`}>
                               {isEstimatedConforme ? '✓ Aforo Est.' : '⚠ Subllenado'}
@@ -379,7 +379,7 @@ export default function ReconciliationLedger({
                             <span>Desglose</span>
                           </button>
                         ) : (
-                          <span className="text-[11px] text-[var(--color-text-secondary)] font-normal italic">
+                          <span className="text-[11px] text-[var(--color-text-secondary)] font-normal">
                             Individual
                           </span>
                         )}

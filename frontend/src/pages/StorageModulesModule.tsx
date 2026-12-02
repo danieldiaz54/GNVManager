@@ -284,7 +284,7 @@ export default function StorageModulesModule() {
     (parseInt(numInputs.cylinderCount, 10) || 0) * (parseFloat(numInputs.cylinderCapacityLiters) || 0);
 
   return (
-    <div className="w-full space-y-6 animate-fade-in py-4 px-2 sm:px-4 font-sans">
+    <div className="w-full space-y-6 py-4 px-2 sm:px-4 font-sans">
       
       {/* 1. Header Widescreen con Acciones */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-5 border-b border-[var(--color-border)] gap-4">
@@ -327,7 +327,7 @@ export default function StorageModulesModule() {
 
       {/* 2. Formulario Inline Integrado (Esencial con Parámetros Avanzados Opcionales) */}
       {isFormOpen && (
-        <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg p-5 sm:p-6 space-y-5 animate-fade-in shadow-xs">
+        <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg p-5 sm:p-6 space-y-5 shadow-xs">
           <div className="flex items-center justify-between pb-4 border-b border-[var(--color-border)]">
             <span className="text-xs font-bold text-[var(--color-text-primary)] uppercase tracking-wider">
               {editingId ? 'Editar Almacenamiento' : 'Registrar Nuevo Equipo de Almacenamiento'}
@@ -572,7 +572,7 @@ export default function StorageModulesModule() {
           >
             <Building2 className="w-4 h-4 stroke-[2px]" />
             <span>Cascadas Estacionarias</span>
-            <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-[var(--color-surface)] border border-[var(--color-border)]">
+            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-[var(--color-surface)] border border-[var(--color-border)]">
               {stationaryModules.length}
             </span>
           </button>
@@ -588,7 +588,7 @@ export default function StorageModulesModule() {
           >
             <Truck className="w-4 h-4 stroke-[2px]" />
             <span>Módulos de Transporte</span>
-            <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-[var(--color-surface)] border border-[var(--color-border)]">
+            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-[var(--color-surface)] border border-[var(--color-border)]">
               {transportModules.length}
             </span>
           </button>
@@ -619,8 +619,8 @@ export default function StorageModulesModule() {
       {/* 4. Tablas Esenciales y Limpias (Clic en fila abre Ficha Técnica Completa) */}
       <div className="space-y-4">
         {loading ? (
-          <div className="py-24 text-center text-[var(--color-text-secondary)] text-xs font-mono animate-pulse border border-[var(--color-border)] rounded-lg bg-[var(--color-surface)]">
-            [ Consultando inventario de almacenamientos... ]
+          <div className="py-16 text-center text-[var(--color-text-secondary)] text-xs font-mono border border-[var(--color-border)] rounded-lg bg-[var(--color-surface)]">
+            Cargando almacenamientos...
           </div>
         ) : (
           <>

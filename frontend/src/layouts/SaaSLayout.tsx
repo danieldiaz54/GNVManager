@@ -25,19 +25,14 @@ export default function SaaSLayout() {
       <header className="h-16 shrink-0 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 sm:px-8 flex items-center justify-between gap-3 z-30">
         
         {/* Izquierda: Identidad de Marca */}
-        <Link to="/app/home" className="flex items-center gap-2.5 shrink-0 hover:opacity-80 transition-opacity">
+        <Link to="/app/home" className="flex items-center gap-2.5 shrink-0 hover:opacity-85 transition-opacity">
           <GasFlame size={24} />
-          <div className="flex flex-col">
-            <div className="flex items-center gap-1.5">
-              <span className="text-sm sm:text-base font-sans font-bold tracking-tight text-[var(--color-text-primary)]">
-                GNV Manager
-              </span>
-              <span className="inline-block max-md:hidden text-[9px] font-mono tracking-wider px-1.5 py-0.5 rounded-xs bg-[var(--color-canvas)] text-[var(--color-text-secondary)] border border-[var(--color-border)]">
-                beta 0.2
-              </span>
-            </div>
-            <span className="text-[9px] sm:text-[10px] font-mono tracking-wider text-[var(--color-text-secondary)] uppercase">
-              Ingeniería y Control
+          <div className="flex items-center gap-1.5">
+            <span className="text-sm sm:text-base font-sans font-bold tracking-tight text-[var(--color-text-primary)]">
+              GNV Manager
+            </span>
+            <span className="inline-block max-md:hidden text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--color-canvas)] text-[var(--color-text-secondary)] border border-[var(--color-border)]">
+              beta 0.2
             </span>
           </div>
         </Link>
@@ -86,7 +81,7 @@ export default function SaaSLayout() {
 
           {/* Tarjeta de Usuario Compacta */}
           <div className="flex items-center gap-2 pl-0.5 sm:pl-1">
-            <div className="w-7 h-7 shrink-0 rounded-full bg-[var(--color-canvas)] border border-[var(--color-border)] text-[var(--color-text-primary)] flex items-center justify-center font-bold text-xs uppercase">
+            <div className="w-7 h-7 shrink-0 rounded-md bg-[var(--color-canvas)] border border-[var(--color-border)] text-[var(--color-text-primary)] flex items-center justify-center font-bold text-xs uppercase">
               {(user?.fullName || user?.username || 'U').charAt(0)}
             </div>
             <div className="flex max-sm:hidden flex-col text-left max-w-[120px] lg:max-w-[180px]">
@@ -174,7 +169,7 @@ export default function SaaSLayout() {
       )}
 
       {/* 2. Área de Contenido Principal (100% Widescreen Adaptable) */}
-      <main className="flex-1 overflow-y-auto overflow-x-hidden py-4 sm:py-6 px-3 sm:px-6 lg:px-8 relative animate-in fade-in duration-300">
+      <main className="flex-1 overflow-y-auto overflow-x-hidden py-4 sm:py-6 px-3 sm:px-6 lg:px-8 relative">
         <div className="w-full max-w-[1700px] mx-auto">
           <Outlet />
         </div>

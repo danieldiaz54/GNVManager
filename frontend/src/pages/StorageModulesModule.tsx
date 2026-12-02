@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { StorageService, StorageModuleDTO, CreateStorageModuleDTO } from '../core/api/storage.service';
+import { sanitizeDecimalInput, sanitizeIntegerInput } from '../core/utils/inputSanitizers';
 import StorageDetailModal from '../components/StorageDetailModal';
 import { 
   Plus, 
@@ -37,7 +38,7 @@ export default function StorageModulesModule() {
   // Modal de Detalle / Ficha Técnica Completa
   const [selectedModuleForDetail, setSelectedModuleForDetail] = useState<StorageModuleDTO | null>(null);
 
-  // Formulario de Creación / Edición
+  // Formulario de Creación / Edición (inputs numéricos como strings para edición libre)
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showAdvancedSpecs, setShowAdvancedSpecs] = useState(false);
@@ -64,6 +65,15 @@ export default function StorageModulesModule() {
     manufacturingStandard: 'ISO 9809-1:1999',
     certificationAgency: 'Bureau Veritas (BV)',
     designLifeYears: 15
+  });
+
+  const [numInputs, setNumInputs] = useState({
+    cylinderCount: '12',
+    cylinderCapacityLiters: '150',
+    workingPressureBar: '250',
+    testPressureBar: '375',
+    tareWeightKg: '2940',
+    maxPayloadKg: '405',
   });
 
   const fetchModules = async () => {
@@ -152,6 +162,14 @@ export default function StorageModulesModule() {
       certificationAgency: 'Bureau Veritas (BV)',
       designLifeYears: 15
     });
+    setNumInputs({
+      cylinderCount: isStat ? '12' : '11',
+      cylinderCapacityLiters: isStat ? '150' : '2450',
+      workingPressureBar: '250',
+      testPressureBar: '375',
+      tareWeightKg: isStat ? '2940' : '32200',
+      maxPayloadKg: isStat ? '405' : '6063',
+    });
     setEditingId(null);
     setShowAdvancedSpecs(false);
     setIsFormOpen(true);
@@ -182,6 +200,14 @@ export default function StorageModulesModule() {
       certificationAgency: mod.certificationAgency,
       designLifeYears: mod.designLifeYears || 15
     });
+    setNumInputs({
+      cylinderCount: String(mod.cylinderCount),
+      cylinderCapacityLiters: String(mod.cylinderCapacityLiters),
+      workingPressureBar: String(mod.workingPressureBar || 250),
+      testPressureBar: String(mod.testPressureBar || 375),
+      tareWeightKg: mod.tareWeightKg != null ? String(mod.tareWeightKg) : '',
+      maxPayloadKg: mod.maxPayloadKg != null ? String(mod.maxPayloadKg) : '',
+    });
     setEditingId(mod.id);
     setIsFormOpen(true);
     setSelectedModuleForDetail(null);
@@ -207,15 +233,43 @@ export default function StorageModulesModule() {
   };
 
   const handleSaveForm = async () => {
-    if (!formData.name.trim()) {
+    const trimmedName = formData.name.trim();
+    const cylinderCount = parseInt(numInputs.cylinderCount, 10);
+    const cylinderCapacityLiters = parseFloat(numInputs.cylinderCapacityLiters);
+    const workingPressureBar = parseFloat(numInputs.workingPressureBar);
+    const testPressureBar = parseFloat(numInputs.testPressureBar);
+    const tareWeightKg = parseFloat(numInputs.tareWeightKg);
+    const maxPayloadKg = parseFloat(numInputs.maxPayloadKg);
+
+    if (!trimmedName) {
       alert('Ingresa un nombre para el módulo');
       return;
     }
+    if (!Number.isFinite(cylinderCount) || cylinderCount < 1) {
+      alert('La cantidad de tubos debe ser al menos 1');
+      return;
+    }
+    if (!Number.isFinite(cylinderCapacityLiters) || cylinderCapacityLiters <= 0) {
+      alert('Los litros por tubo deben ser mayores a 0');
+      return;
+    }
+
+    const payload: CreateStorageModuleDTO = {
+      ...formData,
+      name: trimmedName,
+      cylinderCount,
+      cylinderCapacityLiters,
+      workingPressureBar: Number.isFinite(workingPressureBar) && workingPressureBar > 0 ? workingPressureBar : 250,
+      testPressureBar: Number.isFinite(testPressureBar) && testPressureBar > 0 ? testPressureBar : 375,
+      tareWeightKg: Number.isFinite(tareWeightKg) && tareWeightKg > 0 ? tareWeightKg : null,
+      maxPayloadKg: Number.isFinite(maxPayloadKg) && maxPayloadKg > 0 ? maxPayloadKg : null,
+    };
+
     try {
       if (editingId) {
-        await StorageService.updateModule(editingId, formData);
+        await StorageService.updateModule(editingId, payload);
       } else {
-        await StorageService.createModule(formData);
+        await StorageService.createModule(payload);
       }
       setIsFormOpen(false);
       setEditingId(null);
@@ -226,7 +280,8 @@ export default function StorageModulesModule() {
     }
   };
 
-  const calculatedTotalLiters = formData.cylinderCount * formData.cylinderCapacityLiters;
+  const calculatedTotalLiters =
+    (parseInt(numInputs.cylinderCount, 10) || 0) * (parseFloat(numInputs.cylinderCapacityLiters) || 0);
 
   return (
     <div className="w-full space-y-6 animate-fade-in py-4 px-2 sm:px-4 font-sans">
@@ -311,11 +366,13 @@ export default function StorageModulesModule() {
                 value={formData.type}
                 onChange={e => {
                   const newType = e.target.value as MainTab;
-                  setFormData({ 
-                    ...formData, 
+                  const nextCap = newType === 'ESTACIONARIA' ? 150.0 : 2450.0;
+                  setFormData(prev => ({
+                    ...prev,
                     type: newType,
-                    cylinderCapacityLiters: newType === 'ESTACIONARIA' ? 150.0 : 2450.0
-                  });
+                    cylinderCapacityLiters: nextCap
+                  }));
+                  setNumInputs(prev => ({ ...prev, cylinderCapacityLiters: String(nextCap) }));
                 }}
                 className="w-full px-3 py-2 rounded-md bg-[var(--color-canvas)] border border-[var(--color-border)] text-[var(--color-text-primary)] font-semibold focus:outline-none focus:border-[var(--color-accent)] cursor-pointer"
               >
@@ -330,10 +387,14 @@ export default function StorageModulesModule() {
                 Cantidad de Tubos
               </label>
               <input
-                type="number"
-                min="1"
-                value={formData.cylinderCount}
-                onChange={e => setFormData({ ...formData, cylinderCount: parseInt(e.target.value) || 1 })}
+                type="text"
+                inputMode="numeric"
+                value={numInputs.cylinderCount}
+                onFocus={(e) => e.target.select()}
+                onChange={e => {
+                  const clean = sanitizeIntegerInput(e.target.value);
+                  setNumInputs(prev => ({ ...prev, cylinderCount: clean }));
+                }}
                 className="w-full px-3 py-2 rounded-md bg-[var(--color-canvas)] border border-[var(--color-border)] text-[var(--color-text-primary)] font-mono font-semibold focus:outline-none focus:border-[var(--color-accent)]"
               />
             </div>
@@ -344,10 +405,14 @@ export default function StorageModulesModule() {
                 Litros por Tubo
               </label>
               <input
-                type="number"
-                step="0.1"
-                value={formData.cylinderCapacityLiters}
-                onChange={e => setFormData({ ...formData, cylinderCapacityLiters: parseFloat(e.target.value) || 0 })}
+                type="text"
+                inputMode="decimal"
+                value={numInputs.cylinderCapacityLiters}
+                onFocus={(e) => e.target.select()}
+                onChange={e => {
+                  const clean = sanitizeDecimalInput(e.target.value);
+                  setNumInputs(prev => ({ ...prev, cylinderCapacityLiters: clean }));
+                }}
                 className="w-full px-3 py-2 rounded-md bg-[var(--color-canvas)] border border-[var(--color-border)] text-[var(--color-text-primary)] font-mono font-semibold focus:outline-none focus:border-[var(--color-accent)]"
               />
             </div>
@@ -372,9 +437,14 @@ export default function StorageModulesModule() {
                     Presión Trabajo (bar)
                   </label>
                   <input
-                    type="number"
-                    value={formData.workingPressureBar || 250}
-                    onChange={e => setFormData({ ...formData, workingPressureBar: parseFloat(e.target.value) || 250 })}
+                    type="text"
+                    inputMode="decimal"
+                    value={numInputs.workingPressureBar}
+                    onFocus={(e) => e.target.select()}
+                    onChange={e => {
+                      const clean = sanitizeDecimalInput(e.target.value);
+                      setNumInputs(prev => ({ ...prev, workingPressureBar: clean }));
+                    }}
                     className="w-full px-3 py-2 rounded-md bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-text-primary)] font-mono font-semibold focus:outline-none focus:border-[var(--color-accent)]"
                   />
                 </div>
@@ -384,9 +454,14 @@ export default function StorageModulesModule() {
                     Presión Prueba (bar)
                   </label>
                   <input
-                    type="number"
-                    value={formData.testPressureBar || 375}
-                    onChange={e => setFormData({ ...formData, testPressureBar: parseFloat(e.target.value) || 375 })}
+                    type="text"
+                    inputMode="decimal"
+                    value={numInputs.testPressureBar}
+                    onFocus={(e) => e.target.select()}
+                    onChange={e => {
+                      const clean = sanitizeDecimalInput(e.target.value);
+                      setNumInputs(prev => ({ ...prev, testPressureBar: clean }));
+                    }}
                     className="w-full px-3 py-2 rounded-md bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-text-primary)] font-mono font-semibold focus:outline-none focus:border-[var(--color-accent)]"
                   />
                 </div>
@@ -396,9 +471,14 @@ export default function StorageModulesModule() {
                     Tara Vacío (kg)
                   </label>
                   <input
-                    type="number"
-                    value={formData.tareWeightKg ?? ''}
-                    onChange={e => setFormData({ ...formData, tareWeightKg: parseFloat(e.target.value) || null })}
+                    type="text"
+                    inputMode="decimal"
+                    value={numInputs.tareWeightKg}
+                    onFocus={(e) => e.target.select()}
+                    onChange={e => {
+                      const clean = sanitizeDecimalInput(e.target.value);
+                      setNumInputs(prev => ({ ...prev, tareWeightKg: clean }));
+                    }}
                     placeholder="Ej: 32200"
                     className="w-full px-3 py-2 rounded-md bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-text-primary)] font-mono font-semibold focus:outline-none focus:border-[var(--color-accent)]"
                   />
@@ -409,9 +489,14 @@ export default function StorageModulesModule() {
                     Carga Máx. GNV (kg)
                   </label>
                   <input
-                    type="number"
-                    value={formData.maxPayloadKg ?? ''}
-                    onChange={e => setFormData({ ...formData, maxPayloadKg: parseFloat(e.target.value) || null })}
+                    type="text"
+                    inputMode="decimal"
+                    value={numInputs.maxPayloadKg}
+                    onFocus={(e) => e.target.select()}
+                    onChange={e => {
+                      const clean = sanitizeDecimalInput(e.target.value);
+                      setNumInputs(prev => ({ ...prev, maxPayloadKg: clean }));
+                    }}
                     placeholder="Ej: 6063"
                     className="w-full px-3 py-2 rounded-md bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-text-primary)] font-mono font-semibold focus:outline-none focus:border-[var(--color-accent)]"
                   />

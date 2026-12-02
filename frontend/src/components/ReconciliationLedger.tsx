@@ -9,11 +9,9 @@ import {
   Check, 
   X,
   AlertCircle,
-  CheckCircle2,
-  Download,
-  FileText
+  CheckCircle2
 } from 'lucide-react';
-import { ReconciliationRecord, reconciliationService } from '../core/api/reconciliation.service';
+import { ReconciliationRecord } from '../core/api/reconciliation.service';
 
 interface ReconciliationLedgerProps {
   records: ReconciliationRecord[];

@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { LayoutDashboard, BarChart3, Settings, LogOut, Menu, X, Sun, Moon, Database, Box } from 'lucide-react';
+import { LayoutDashboard, BarChart3, LogOut, Menu, X, Sun, Moon, Database, Box } from 'lucide-react';
 import GasFlame from '../components/GasFlame';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';

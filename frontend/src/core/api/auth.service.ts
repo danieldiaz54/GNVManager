@@ -1,7 +1,12 @@
 import axios from 'axios';
 import { API_BASE_URL } from './config';
 
+let interceptorsConfigured = false;
+
 export const setupAxiosInterceptors = () => {
+  if (interceptorsConfigured) return;
+  interceptorsConfigured = true;
+
   axios.interceptors.request.use(
     (config) => {
       const token = localStorage.getItem('gnv_token');
@@ -14,7 +19,25 @@ export const setupAxiosInterceptors = () => {
       return Promise.reject(error);
     }
   );
+
+  axios.interceptors.response.use(
+    (response) => response,
+    (error) => {
+      const requestUrl = String(error?.config?.url ?? '');
+      if (error?.response?.status === 401 && !requestUrl.includes('/auth/login')) {
+        localStorage.removeItem('gnv_token');
+        localStorage.removeItem('gnv_user');
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('gnv:unauthorized'));
+        }
+      }
+      return Promise.reject(error);
+    }
+  );
 };
+
+// Registrar interceptores inmediatamente al cargar el módulo para evitar condiciones de carrera en montaje
+setupAxiosInterceptors();
 
 export class AuthService {
   private baseURL = API_BASE_URL;

@@ -35,9 +35,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(currentUser);
     }
     setLoading(false);
+
+    const handleUnauthorized = () => {
+      setIsAuthenticated(false);
+      setUser(null);
+    };
+
+    window.addEventListener('gnv:unauthorized', handleUnauthorized);
+    return () => {
+      window.removeEventListener('gnv:unauthorized', handleUnauthorized);
+    };
   }, []);
 
-  const login = (token: string, userData: User) => {
+  const login = (_token: string, userData: User) => {
     setIsAuthenticated(true);
     setUser(userData);
   };

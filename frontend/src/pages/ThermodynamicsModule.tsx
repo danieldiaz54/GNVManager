@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Box, Layers, History } from 'lucide-react';
+import { Layers, History } from 'lucide-react';
 import DispatchConsole from '../components/DispatchConsole';
 import ReconciliationLedger from '../components/ReconciliationLedger';
 import RackDetailModal from '../components/RackDetailModal';

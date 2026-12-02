@@ -18,6 +18,10 @@ export const requireAuth = (req: AuthenticatedRequest, res: Response, next: Next
   }
 
   const token = authHeader.split(' ')[1];
+  if (!token) {
+    res.status(401).json({ error: 'No autorizado. Token requerido o formato inválido.' });
+    return;
+  }
 
   try {
     const secret = process.env.JWT_SECRET || 'fallback_secret_do_not_use_in_prod';

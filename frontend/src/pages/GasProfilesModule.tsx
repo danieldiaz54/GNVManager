@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { thermodynamicsService, GasProfileDTO } from '../core/api/thermodynamic.service';
 import { 
   Plus, 

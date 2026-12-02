@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { thermodynamicsService, TransferResult } from '../core/api/thermodynamic.service';
 import { psiToBar, celsiusToKelvin, barToPsi } from '../core/utils/UnitConversion';
 import { Gauge, Thermometer, Check, ChevronDown, ChevronUp, Sliders, RotateCcw } from 'lucide-react';

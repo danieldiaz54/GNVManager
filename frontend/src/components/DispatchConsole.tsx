@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { thermodynamicsService, TransferResult, GasProfileDTO } from '../core/api/thermodynamic.service';
 import { StorageService, StorageModuleDTO } from '../core/api/storage.service';
 import { psiToBar, celsiusToKelvin, barToPsi } from '../core/utils/UnitConversion';
+import { sanitizeDecimalInput } from '../core/utils/inputSanitizers';
 import { DEFAULT_GAS_PROFILES, GasProfilePreset } from '../domain/gasPresets';
 import { SaveRackDTO } from '../core/api/reconciliation.service';
 import { 
@@ -29,6 +30,8 @@ export interface PositionState {
   active: boolean;
   pi: number;
   pf: number;
+  piStr?: string;
+  pfStr?: string;
   result?: TransferResult;
 }
 
@@ -158,7 +161,7 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
   }, [totalCapacity, activeCount]);
 
   const applyHeaderToPositions = (pi: number, pf: number) => {
-    setPositions(prev => prev.map(p => ({ ...p, pi, pf })));
+    setPositions(prev => prev.map(p => ({ ...p, pi, pf, piStr: String(pi), pfStr: String(pf) })));
   };
 
   // Conmutador de Flujo (Cargue vs Descargue)
@@ -254,10 +257,6 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
   // Toggle de cilindros individuales
   const togglePositionActive = (id: number) => {
     setPositions(prev => prev.map(p => p.id === id ? { ...p, active: !p.active } : p));
-  };
-
-  const updateIndividualPosition = (id: number, field: keyof PositionState, val: any) => {
-    setPositions(prev => prev.map(p => p.id === id ? { ...p, [field]: val } : p));
   };
 
   const resetAllToHeader = () => {
@@ -450,8 +449,7 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                     placeholder="0"
                     onFocus={(e) => e.target.select()}
                     onChange={(e) => {
-                      let val = e.target.value.replace(/[^0-9.]/g, '');
-                      if (/^0\d+/.test(val)) val = val.replace(/^0+/, '');
+                      const val = sanitizeDecimalInput(e.target.value);
                       setPiStr(val);
                       const num = parseFloat(val) || 0;
                       setHeaderPi(num);
@@ -481,8 +479,7 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                       placeholder="0"
                       onFocus={(e) => e.target.select()}
                       onChange={(e) => {
-                        let val = e.target.value.replace(/[^0-9.-]/g, '');
-                        if (/^0\d+/.test(val)) val = val.replace(/^0+/, '');
+                        const val = sanitizeDecimalInput(e.target.value, true);
                         setTiStr(val);
                         setHeaderTi(parseFloat(val) || 0);
                       }}
@@ -511,8 +508,7 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                     placeholder="0"
                     onFocus={(e) => e.target.select()}
                     onChange={(e) => {
-                      let val = e.target.value.replace(/[^0-9.]/g, '');
-                      if (/^0\d+/.test(val)) val = val.replace(/^0+/, '');
+                      const val = sanitizeDecimalInput(e.target.value);
                       setPfStr(val);
                       const num = parseFloat(val) || 0;
                       setHeaderPf(num);
@@ -548,8 +544,7 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                       placeholder="0"
                       onFocus={(e) => e.target.select()}
                       onChange={(e) => {
-                        let val = e.target.value.replace(/[^0-9.-]/g, '');
-                        if (/^0\d+/.test(val)) val = val.replace(/^0+/, '');
+                        const val = sanitizeDecimalInput(e.target.value, true);
                         setTfStr(val);
                         setHeaderTf(parseFloat(val) || 0);
                       }}
@@ -1024,12 +1019,18 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                             type="text"
                             inputMode="decimal"
                             disabled={!pos.active}
-                            value={pos.pi}
+                            value={pos.piStr ?? String(pos.pi)}
                             onFocus={(e) => e.target.select()}
                             onChange={(e) => {
-                              let val = e.target.value.replace(/[^0-9.]/g, '');
-                              if (/^0\d+/.test(val)) val = val.replace(/^0+/, '');
-                              updateIndividualPosition(pos.id, 'pi', parseFloat(val) || 0);
+                              const val = sanitizeDecimalInput(e.target.value);
+                              setPositions(prev => prev.map(p => p.id === pos.id ? { ...p, piStr: val, pi: parseFloat(val) || 0 } : p));
+                            }}
+                            onBlur={() => {
+                              setPositions(prev => prev.map(p => {
+                                if (p.id !== pos.id) return p;
+                                const normalized = p.piStr && !isNaN(parseFloat(p.piStr)) ? String(parseFloat(p.piStr)) : '0';
+                                return { ...p, piStr: normalized, pi: parseFloat(normalized) || 0 };
+                              }));
                             }}
                             className="w-20 h-7 px-2 rounded-sm border border-[var(--color-border)] bg-[var(--color-surface)] focus:outline-none"
                           />
@@ -1039,12 +1040,18 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                             type="text"
                             inputMode="decimal"
                             disabled={!pos.active}
-                            value={pos.pf}
+                            value={pos.pfStr ?? String(pos.pf)}
                             onFocus={(e) => e.target.select()}
                             onChange={(e) => {
-                              let val = e.target.value.replace(/[^0-9.]/g, '');
-                              if (/^0\d+/.test(val)) val = val.replace(/^0+/, '');
-                              updateIndividualPosition(pos.id, 'pf', parseFloat(val) || 0);
+                              const val = sanitizeDecimalInput(e.target.value);
+                              setPositions(prev => prev.map(p => p.id === pos.id ? { ...p, pfStr: val, pf: parseFloat(val) || 0 } : p));
+                            }}
+                            onBlur={() => {
+                              setPositions(prev => prev.map(p => {
+                                if (p.id !== pos.id) return p;
+                                const normalized = p.pfStr && !isNaN(parseFloat(p.pfStr)) ? String(parseFloat(p.pfStr)) : '0';
+                                return { ...p, pfStr: normalized, pf: parseFloat(normalized) || 0 };
+                              }));
                             }}
                             className="w-20 h-7 px-2 rounded-sm border border-[var(--color-border)] bg-[var(--color-surface)] focus:outline-none"
                           />

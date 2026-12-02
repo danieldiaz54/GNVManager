@@ -32,6 +32,13 @@ const storageModuleSchema = z.object({
   designLifeYears: z.number().int().positive().optional().default(15),
 });
 
+const getParamId = (req: Request): string | null => {
+  const raw = req.params.id;
+  if (typeof raw === 'string' && raw.length > 0) return raw;
+  if (Array.isArray(raw) && typeof raw[0] === 'string' && raw[0].length > 0) return raw[0];
+  return null;
+};
+
 export const storageModuleController = {
   async getStorageModules(req: Request, res: Response): Promise<void> {
     try {
@@ -64,6 +71,65 @@ export const storageModuleController = {
       }
       console.error('Error creating storage module:', error);
       res.status(500).json({ error: 'Internal server error creating storage module' });
+    }
+  },
+
+  async updateStorageModule(req: Request, res: Response): Promise<void> {
+    try {
+      const id = getParamId(req);
+      if (!id) {
+        res.status(400).json({ error: 'ID inválido' });
+        return;
+      }
+
+      const existing = await prisma.storageModule.findUnique({ where: { id } });
+      if (!existing) {
+        res.status(404).json({ error: 'Módulo de almacenamiento no encontrado' });
+        return;
+      }
+
+      const data = storageModuleSchema.partial().parse(req.body);
+      const nextCylinderCount = data.cylinderCount ?? existing.cylinderCount;
+      const nextCylinderCap = data.cylinderCapacityLiters ?? existing.cylinderCapacityLiters;
+      const totalCapacityLiters = nextCylinderCount * nextCylinderCap;
+
+      const updated = await prisma.storageModule.update({
+        where: { id },
+        data: {
+          ...data,
+          totalCapacityLiters,
+        },
+      });
+      res.status(200).json(updated);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        res.status(400).json({ error: 'Datos inválidos', details: error.issues });
+        return;
+      }
+      console.error('Error updating storage module:', error);
+      res.status(500).json({ error: 'Internal server error updating storage module' });
+    }
+  },
+
+  async deleteStorageModule(req: Request, res: Response): Promise<void> {
+    try {
+      const id = getParamId(req);
+      if (!id) {
+        res.status(400).json({ error: 'ID inválido' });
+        return;
+      }
+
+      const existing = await prisma.storageModule.findUnique({ where: { id } });
+      if (!existing) {
+        res.status(404).json({ error: 'Módulo de almacenamiento no encontrado' });
+        return;
+      }
+
+      await prisma.storageModule.delete({ where: { id } });
+      res.status(204).send();
+    } catch (error) {
+      console.error('Error deleting storage module:', error);
+      res.status(500).json({ error: 'Internal server error deleting storage module' });
     }
   }
 };

@@ -8,5 +8,7 @@ router.use(requireAuth);
 
 router.get('/', storageModuleController.getStorageModules);
 router.post('/', storageModuleController.createStorageModule);
+router.put('/:id', storageModuleController.updateStorageModule);
+router.delete('/:id', storageModuleController.deleteStorageModule);
 
 export { router as storageModuleRoutes };

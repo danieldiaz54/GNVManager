@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { thermodynamicsService, GasProfileDTO } from '../core/api/thermodynamic.service';
+import { sanitizeDecimalInput } from '../core/utils/inputSanitizers';
 import {
   Plus,
   Search,
@@ -14,20 +15,20 @@ import {
 
 interface GasProfileFormState {
   name: string;
-  molarMass: number;
-  criticalPressure: number;
-  criticalTemperature: number;
-  compressibilityFactor: number;
-  specificGravity: number;
+  molarMass: string;
+  criticalPressure: string;
+  criticalTemperature: string;
+  compressibilityFactor: string;
+  specificGravity: string;
 }
 
 const EMPTY_FORM: GasProfileFormState = {
   name: '',
-  molarMass: 0,
-  criticalPressure: 0,
-  criticalTemperature: 0,
-  compressibilityFactor: 0,
-  specificGravity: 0,
+  molarMass: '',
+  criticalPressure: '',
+  criticalTemperature: '',
+  compressibilityFactor: '',
+  specificGravity: '',
 };
 
 export default function GasProfilesModule() {
@@ -76,11 +77,11 @@ export default function GasProfilesModule() {
   const handleEdit = (profile: GasProfileDTO) => {
     setFormData({
       name: profile.name,
-      molarMass: profile.molarMass || 0,
-      criticalPressure: profile.criticalPressure || 0,
-      criticalTemperature: profile.criticalTemperature || 0,
-      compressibilityFactor: profile.compressibilityFactor || 0,
-      specificGravity: profile.specificGravity || 0,
+      molarMass: profile.molarMass ? String(profile.molarMass) : '',
+      criticalPressure: profile.criticalPressure ? String(profile.criticalPressure) : '',
+      criticalTemperature: profile.criticalTemperature ? String(profile.criticalTemperature) : '',
+      compressibilityFactor: profile.compressibilityFactor ? String(profile.compressibilityFactor) : '',
+      specificGravity: profile.specificGravity ? String(profile.specificGravity) : '',
     });
     setFormError(null);
     setIsEditing(profile.id);
@@ -99,15 +100,15 @@ export default function GasProfilesModule() {
   };
 
   const handleEstimateFromGravity = () => {
-    const g = formData.specificGravity;
-    if (!g || g <= 0) {
+    const g = parseFloat(formData.specificGravity);
+    if (!Number.isFinite(g) || g <= 0) {
       setFormError('Ingresa una gravedad específica mayor a 0 para estimar los parámetros.');
       return;
     }
     setFormError(null);
-    const molarMass = Number((g * 28.9625).toFixed(4));
-    const criticalPressure = Number(((756.8 - 131.0 * g - 3.6 * g * g) * 0.0689476).toFixed(2));
-    const criticalTemperature = Number(((169.2 + 349.5 * g - 74.0 * g * g) * (5 / 9)).toFixed(2));
+    const molarMass = (g * 28.9625).toFixed(4);
+    const criticalPressure = ((756.8 - 131.0 * g - 3.6 * g * g) * 0.0689476).toFixed(2);
+    const criticalTemperature = ((169.2 + 349.5 * g - 74.0 * g * g) * (5 / 9)).toFixed(2);
     setFormData(prev => ({
       ...prev,
       molarMass,
@@ -117,22 +118,33 @@ export default function GasProfilesModule() {
   };
 
   const handleSave = async () => {
-    if (!formData.name.trim()) {
+    const trimmedName = formData.name.trim();
+    const molarMass = parseFloat(formData.molarMass);
+    const criticalPressure = parseFloat(formData.criticalPressure);
+    const criticalTemperature = parseFloat(formData.criticalTemperature);
+    const zFactor = parseFloat(formData.compressibilityFactor);
+    const gravity = parseFloat(formData.specificGravity);
+
+    if (!trimmedName) {
       setFormError('El nombre de la fuente de gas es obligatorio.');
       return;
     }
-    if (formData.molarMass <= 0 || formData.criticalPressure <= 0 || formData.criticalTemperature <= 0) {
+    if (
+      !Number.isFinite(molarMass) || molarMass <= 0 ||
+      !Number.isFinite(criticalPressure) || criticalPressure <= 0 ||
+      !Number.isFinite(criticalTemperature) || criticalTemperature <= 0
+    ) {
       setFormError('Masa molar, presión crítica y temperatura crítica deben ser mayores a 0.');
       return;
     }
 
     const payload: Omit<GasProfileDTO, 'id'> = {
-      name: formData.name.trim(),
-      molarMass: formData.molarMass,
-      criticalPressure: formData.criticalPressure,
-      criticalTemperature: formData.criticalTemperature,
-      compressibilityFactor: formData.compressibilityFactor > 0 ? formData.compressibilityFactor : null,
-      specificGravity: formData.specificGravity > 0 ? formData.specificGravity : null,
+      name: trimmedName,
+      molarMass,
+      criticalPressure,
+      criticalTemperature,
+      compressibilityFactor: Number.isFinite(zFactor) && zFactor > 0 ? zFactor : null,
+      specificGravity: Number.isFinite(gravity) && gravity > 0 ? gravity : null,
     };
 
     try {
@@ -160,7 +172,7 @@ export default function GasProfilesModule() {
   const renderNumberInput = (
     label: string,
     field: keyof Omit<GasProfileFormState, 'name'>,
-    step = '0.0001',
+    placeholder: string,
     required = true
   ) => (
     <div>
@@ -168,17 +180,17 @@ export default function GasProfilesModule() {
         {label} {required && <span className="text-[var(--color-accent)]">*</span>}
       </label>
       <input
-        type="number"
-        step={step}
+        type="text"
+        inputMode="decimal"
         value={formData[field]}
+        placeholder={placeholder}
         onFocus={(e) => e.target.select()}
         onChange={(e) => {
-          let val = e.target.value;
-          if (/^0\d+/.test(val)) val = val.replace(/^0+/, '');
-          setFormData({
-            ...formData,
-            [field]: val === '' ? 0 : Number(val),
-          });
+          const sanitized = sanitizeDecimalInput(e.target.value);
+          setFormData(prev => ({
+            ...prev,
+            [field]: sanitized,
+          }));
         }}
         className="w-full h-9 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] font-mono text-[var(--color-text-primary)] rounded focus:outline-none focus:border-[var(--color-accent)]"
       />
@@ -192,6 +204,7 @@ export default function GasProfilesModule() {
           {isCreating ? 'Registrar Nueva Fuente de Gas' : 'Editar Fuente de Gas'}
         </h3>
         <button
+          type="button"
           onClick={handleCancel}
           className="p-1 rounded text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
         >
@@ -220,21 +233,24 @@ export default function GasProfilesModule() {
                 type="text"
                 value={formData.name}
                 placeholder="Ej: EDS GNC Bonga - Mamey"
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                onChange={(e) => {
+                  const nextName = e.target.value;
+                  setFormData(prev => ({ ...prev, name: nextName }));
+                }}
                 className="w-full h-9 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] font-sans text-[var(--color-text-primary)] rounded focus:outline-none focus:border-[var(--color-accent)]"
               />
             </div>
-            {renderNumberInput('Masa Molar (g/mol)', 'molarMass', '0.0001', true)}
-            {renderNumberInput('Presión Crítica (bar)', 'criticalPressure', '0.01', true)}
-            {renderNumberInput('Temp. Crítica (K)', 'criticalTemperature', '0.01', true)}
-            {renderNumberInput('Factor Z Estándar', 'compressibilityFactor', '0.000001', false)}
+            {renderNumberInput('Masa Molar (g/mol)', 'molarMass', 'Ej: 16.6708', true)}
+            {renderNumberInput('Presión Crítica (bar)', 'criticalPressure', 'Ej: 46.0', true)}
+            {renderNumberInput('Temp. Crítica (K)', 'criticalTemperature', 'Ej: 191.0', true)}
+            {renderNumberInput('Factor Z Estándar', 'compressibilityFactor', 'Ej: 0.998006', false)}
           </div>
         </div>
 
         <div className="p-4 rounded-md border border-[var(--color-border)] bg-[var(--color-canvas)]">
           <div className="flex flex-col sm:flex-row sm:items-end gap-3 justify-between">
             <div className="flex-1 max-w-xs">
-              {renderNumberInput('Gravedad Específica (Opcional)', 'specificGravity', '0.0001', false)}
+              {renderNumberInput('Gravedad Específica (Opcional)', 'specificGravity', 'Ej: 0.5756', false)}
             </div>
             <button
               type="button"
@@ -250,12 +266,14 @@ export default function GasProfilesModule() {
 
       <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 pt-4 border-t border-[var(--color-border)]">
         <button
+          type="button"
           onClick={handleCancel}
           className="px-4 py-2 text-xs font-bold border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)] rounded cursor-pointer w-full sm:w-auto"
         >
           Cancelar
         </button>
         <button
+          type="button"
           onClick={handleSave}
           className="flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] rounded cursor-pointer transition-colors shadow-xs w-full sm:w-auto"
         >
@@ -285,6 +303,7 @@ export default function GasProfilesModule() {
 
         {!isCreating && !isEditing && (
           <button
+            type="button"
             onClick={handleCreateNew}
             className="flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] rounded-md cursor-pointer transition-colors w-full sm:w-auto shadow-xs"
           >
@@ -325,6 +344,7 @@ export default function GasProfilesModule() {
             />
             {searchQuery && (
               <button
+                type="button"
                 onClick={() => setSearchQuery('')}
                 className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
               >
@@ -349,6 +369,7 @@ export default function GasProfilesModule() {
             <div className="py-16 text-center text-[var(--color-text-secondary)] text-xs border border-dashed border-[var(--color-border)] rounded-md bg-[var(--color-canvas)] font-mono space-y-2">
               <p>No se encontraron fuentes de gas coincidentes con "{searchQuery}".</p>
               <button
+                type="button"
                 onClick={() => setSearchQuery('')}
                 className="text-xs text-[var(--color-accent)] font-semibold hover:underline cursor-pointer"
               >
@@ -405,6 +426,7 @@ export default function GasProfilesModule() {
                       <td className="py-3.5 px-5 text-center">
                         <div className="flex items-center justify-center gap-1.5">
                           <button
+                            type="button"
                             onClick={() => handleEdit(profile)}
                             className="p-1.5 rounded text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-canvas)] transition-colors cursor-pointer"
                             title="Editar Fuente de Gas"
@@ -412,6 +434,7 @@ export default function GasProfilesModule() {
                             <Edit2 className="w-3.5 h-3.5" />
                           </button>
                           <button
+                            type="button"
                             onClick={() => handleDelete(profile.id, profile.name)}
                             className="p-1.5 rounded text-[var(--color-alert-red-text)] hover:bg-[var(--color-alert-red-bg)] transition-colors cursor-pointer"
                             title="Eliminar Fuente de Gas"

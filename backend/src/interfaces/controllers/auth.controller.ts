@@ -33,7 +33,7 @@ export class AuthController {
     } catch (error) {
       if (error instanceof z.ZodError) {
         // ZodError contiene los detalles precisos de qué campo falló
-        res.status(400).json({ error: 'Datos de entrada inválidos', details: error.errors });
+        res.status(400).json({ error: 'Datos de entrada inválidos', details: error.issues });
         return;
       }
       if (error instanceof Error && error.message === 'Credenciales inválidas') {

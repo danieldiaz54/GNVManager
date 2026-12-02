@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { thermodynamicsService, TransferResult, GasProfileDTO } from '../core/api/thermodynamic.service';
 import { StorageService, StorageModuleDTO } from '../core/api/storage.service';
 import { psiToBar, celsiusToKelvin, barToPsi } from '../core/utils/UnitConversion';
-import { MODULE_PRESETS } from '../domain/modulePresets';
+import { sanitizeDecimalInput } from '../core/utils/inputSanitizers';
 import { DEFAULT_GAS_PROFILES, GasProfilePreset } from '../domain/gasPresets';
 import { SaveRackDTO } from '../core/api/reconciliation.service';
 import { 
@@ -10,25 +10,15 @@ import {
   Thermometer, 
   Check, 
   ChevronDown, 
-  ChevronUp, 
   ChevronRight,
   Sliders, 
   RotateCcw, 
-  Layers, 
   Box, 
   Building2,
   Truck,
-  ArrowRight, 
-  Award, 
   AlertTriangle, 
   Flame,
-  Info,
-  DollarSign,
-  FileText,
-  Activity,
-  CheckCircle2,
-  TrendingDown,
-  Sparkles
+  CheckCircle2
 } from 'lucide-react';
 
 export type FlowType = 'CARGUE' | 'DESCARGUE';
@@ -39,6 +29,8 @@ export interface PositionState {
   active: boolean;
   pi: number;
   pf: number;
+  piStr?: string;
+  pfStr?: string;
   result?: TransferResult;
 }
 
@@ -168,7 +160,7 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
   }, [totalCapacity, activeCount]);
 
   const applyHeaderToPositions = (pi: number, pf: number) => {
-    setPositions(prev => prev.map(p => ({ ...p, pi, pf })));
+    setPositions(prev => prev.map(p => ({ ...p, pi, pf, piStr: String(pi), pfStr: String(pf) })));
   };
 
   // Conmutador de Flujo (Cargue vs Descargue)
@@ -252,7 +244,6 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
   }, [activePositions]);
 
   const deltaPressure = headerPf - headerPi;
-  const absDeltaPressureBar = Math.abs(pressureUnit === 'psi' ? psiToBar(deltaPressure) : deltaPressure);
 
   // Verificación de estado en reposo con valores en 0
   const hasZeroPressures = useMemo(() => {
@@ -261,15 +252,10 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
 
   // Estimación de Aforo: Condición de Entrega (P_reposo >= 230 bar)
   const isAforoConforme = avgStabilizedPressureBar >= 230;
-  const aforoConstant = absDeltaPressureBar > 0 ? (totalVolume_Sm3 / absDeltaPressureBar) : 0;
 
   // Toggle de cilindros individuales
   const togglePositionActive = (id: number) => {
     setPositions(prev => prev.map(p => p.id === id ? { ...p, active: !p.active } : p));
-  };
-
-  const updateIndividualPosition = (id: number, field: keyof PositionState, val: any) => {
-    setPositions(prev => prev.map(p => p.id === id ? { ...p, [field]: val } : p));
   };
 
   const resetAllToHeader = () => {
@@ -449,9 +435,9 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
             </div>
 
             {/* Presiones de Entrada */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
-              <div className="p-5 sm:p-6 rounded-lg bg-[var(--color-canvas)] border border-[var(--color-border)] shadow-none flex flex-col justify-between">
-                <span className="text-xs font-mono text-[var(--color-text-secondary)] uppercase block mb-3 tracking-widest">
+            <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-[var(--color-border)] border border-[var(--color-border)] rounded-md bg-[var(--color-surface)]">
+              <div className="p-4 sm:p-5 flex flex-col justify-between">
+                <span className="text-xs font-medium text-[var(--color-text-secondary)] block mb-2.5">
                   P1 Inicial
                 </span>
                 <div className="flex items-baseline gap-2 border-b border-[var(--color-border)] pb-2 mb-3">
@@ -462,8 +448,7 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                     placeholder="0"
                     onFocus={(e) => e.target.select()}
                     onChange={(e) => {
-                      let val = e.target.value.replace(/[^0-9.]/g, '');
-                      if (/^0\d+/.test(val)) val = val.replace(/^0+/, '');
+                      const val = sanitizeDecimalInput(e.target.value);
                       setPiStr(val);
                       const num = parseFloat(val) || 0;
                       setHeaderPi(num);
@@ -493,8 +478,7 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                       placeholder="0"
                       onFocus={(e) => e.target.select()}
                       onChange={(e) => {
-                        let val = e.target.value.replace(/[^0-9.-]/g, '');
-                        if (/^0\d+/.test(val)) val = val.replace(/^0+/, '');
+                        const val = sanitizeDecimalInput(e.target.value, true);
                         setTiStr(val);
                         setHeaderTi(parseFloat(val) || 0);
                       }}
@@ -511,8 +495,8 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                 </div>
               </div>
 
-              <div className="p-5 sm:p-6 rounded-lg bg-[var(--color-canvas)] border border-[var(--color-border)] shadow-none flex flex-col justify-between">
-                <span className="text-xs font-mono text-[var(--color-text-secondary)] uppercase block mb-3 tracking-widest">
+              <div className="p-4 sm:p-5 flex flex-col justify-between">
+                <span className="text-xs font-medium text-[var(--color-text-secondary)] block mb-2.5">
                   P2 Final
                 </span>
                 <div className="flex items-baseline gap-2 border-b border-[var(--color-border)] pb-2 mb-3">
@@ -523,8 +507,7 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                     placeholder="0"
                     onFocus={(e) => e.target.select()}
                     onChange={(e) => {
-                      let val = e.target.value.replace(/[^0-9.]/g, '');
-                      if (/^0\d+/.test(val)) val = val.replace(/^0+/, '');
+                      const val = sanitizeDecimalInput(e.target.value);
                       setPfStr(val);
                       const num = parseFloat(val) || 0;
                       setHeaderPf(num);
@@ -560,8 +543,7 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                       placeholder="0"
                       onFocus={(e) => e.target.select()}
                       onChange={(e) => {
-                        let val = e.target.value.replace(/[^0-9.-]/g, '');
-                        if (/^0\d+/.test(val)) val = val.replace(/^0+/, '');
+                        const val = sanitizeDecimalInput(e.target.value, true);
                         setTfStr(val);
                         setHeaderTf(parseFloat(val) || 0);
                       }}
@@ -580,10 +562,10 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
             </div>
 
             {/* Selectores Instrumentales: Módulo de Almacenamiento y Fuente de Gas en 2 Columnas */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1 relative z-30">
+            <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[var(--color-border)] border border-[var(--color-border)] rounded-md bg-[var(--color-surface)] relative z-30">
               
               {/* Selector de Módulo de Almacenamiento */}
-              <div className="p-4 rounded-lg bg-[var(--color-canvas)] border border-[var(--color-border)] space-y-2 flex flex-col justify-between relative z-40">
+              <div className="p-4 space-y-2.5 flex flex-col justify-between relative z-40">
                 <div>
                   <div className="flex items-center justify-between gap-1 mb-1.5">
                     <label className="text-[11px] font-bold text-[var(--color-text-secondary)] uppercase tracking-wider flex items-center gap-1.5">
@@ -630,7 +612,7 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                           <button
                             type="button"
                             onClick={() => setOpenModuleCategory(prev => prev === 'ESTACIONARIA' ? null : 'ESTACIONARIA')}
-                            className="w-full px-3 py-2.5 flex items-center justify-between text-xs font-semibold bg-[#f7f6f3] dark:bg-[#27272a] hover:bg-[#eaeaea] dark:hover:bg-[#3f3f46] transition-colors text-left cursor-pointer"
+                            className="w-full px-3 py-2.5 flex items-center justify-between text-xs font-semibold bg-[#f4f5f7] dark:bg-[#27272a] hover:bg-[#e2e8f0] dark:hover:bg-[#3f3f46] transition-colors text-left cursor-pointer"
                           >
                             <div className="flex items-center gap-2">
                               <Building2 className="w-3.5 h-3.5 text-[var(--color-accent)]" />
@@ -651,7 +633,7 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                           {openModuleCategory === 'ESTACIONARIA' && (
                             <div className="max-h-48 overflow-y-auto divide-y divide-[var(--color-border)] bg-white dark:bg-[#18181b]">
                               {stationaryModules.length === 0 ? (
-                                <div className="px-4 py-2 text-[11px] text-[var(--color-text-secondary)] italic bg-white dark:bg-[#18181b]">
+                                <div className="px-4 py-2 text-[11px] text-[var(--color-text-secondary)] bg-white dark:bg-[#18181b]">
                                   No hay cascadas estacionarias registradas
                                 </div>
                               ) : (
@@ -669,7 +651,7 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                                       className={`w-full px-4 py-2.5 flex items-center justify-between text-xs font-mono transition-colors text-left cursor-pointer ${
                                         isSelected 
                                           ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)] font-bold' 
-                                          : 'bg-white dark:bg-[#18181b] text-[var(--color-text-primary)] hover:bg-[#f9f9f8] dark:hover:bg-[#27272a]'
+                                          : 'bg-white dark:bg-[#18181b] text-[var(--color-text-primary)] hover:bg-[#f1f5f9] dark:hover:bg-[#27272a]'
                                       }`}
                                     >
                                       <span className="truncate">{m.name.replace(/\s*\(\d+(\.\d+)?\s*m³\)/i, '').trim()}</span>
@@ -690,7 +672,7 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                           <button
                             type="button"
                             onClick={() => setOpenModuleCategory(prev => prev === 'TRANSPORTE' ? null : 'TRANSPORTE')}
-                            className="w-full px-3 py-2.5 flex items-center justify-between text-xs font-semibold bg-[#f7f6f3] dark:bg-[#27272a] hover:bg-[#eaeaea] dark:hover:bg-[#3f3f46] transition-colors text-left cursor-pointer"
+                            className="w-full px-3 py-2.5 flex items-center justify-between text-xs font-semibold bg-[#f4f5f7] dark:bg-[#27272a] hover:bg-[#e2e8f0] dark:hover:bg-[#3f3f46] transition-colors text-left cursor-pointer"
                           >
                             <div className="flex items-center gap-2">
                               <Truck className="w-3.5 h-3.5 text-[var(--color-accent)]" />
@@ -711,7 +693,7 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                           {openModuleCategory === 'TRANSPORTE' && (
                             <div className="max-h-48 overflow-y-auto divide-y divide-[var(--color-border)] bg-white dark:bg-[#18181b]">
                               {transportModules.length === 0 ? (
-                                <div className="px-4 py-2 text-[11px] text-[var(--color-text-secondary)] italic bg-white dark:bg-[#18181b]">
+                                <div className="px-4 py-2 text-[11px] text-[var(--color-text-secondary)] bg-white dark:bg-[#18181b]">
                                   No hay módulos de transporte registrados
                                 </div>
                               ) : (
@@ -729,7 +711,7 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                                       className={`w-full px-4 py-2.5 flex items-center justify-between text-xs font-mono transition-colors text-left cursor-pointer ${
                                         isSelected 
                                           ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)] font-bold' 
-                                          : 'bg-white dark:bg-[#18181b] text-[var(--color-text-primary)] hover:bg-[#f9f9f8] dark:hover:bg-[#27272a]'
+                                          : 'bg-white dark:bg-[#18181b] text-[var(--color-text-primary)] hover:bg-[#f1f5f9] dark:hover:bg-[#27272a]'
                                       }`}
                                     >
                                       <span className="truncate">{m.name.replace(/\s*\(\d+(\.\d+)?\s*m³\)/i, '').trim()}</span>
@@ -751,12 +733,12 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                 </div>
                 <div className="flex items-center justify-between text-[10px] font-mono text-[var(--color-text-secondary)] pt-1 border-t border-[var(--color-border)]">
                   <span>{totalCylindersCount} {activeModule?.type === 'TRANSPORTE' ? 'tubos jumbo' : 'cilindros'}</span>
-                  <span>{activeModule?.workingPressureBar || 250} bar • {capacityPerCylinder.toFixed(0)} L/u</span>
+                  <span>{activeModule?.workingPressureBar || 250} bar / {capacityPerCylinder.toFixed(0)} L por unidad</span>
                 </div>
               </div>
 
-              {/* Selector de Fuente de Gas (Cromatografía) */}
-              <div className="p-4 rounded-lg bg-[var(--color-canvas)] border border-[var(--color-border)] space-y-2 flex flex-col justify-between">
+              {/* Selector de Fuente de Gas */}
+              <div className="p-4 space-y-2.5 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between gap-1 mb-1.5">
                     <label className="text-[11px] font-bold text-[var(--color-text-secondary)] uppercase tracking-wider flex items-center gap-1.5">
@@ -764,7 +746,7 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                       Fuente de Gas:
                     </label>
                     <span className="font-mono text-xs font-bold text-[var(--color-accent)]">
-                      CH₄: {activeGas.methanePercentage ? `${activeGas.methanePercentage.toFixed(2)}%` : '96.37%'}
+                      M: {activeGas.molarMass ? `${activeGas.molarMass.toFixed(2)} g/mol` : '16.67 g/mol'}
                     </span>
                   </div>
                   <select
@@ -778,8 +760,14 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                   </select>
                 </div>
                 <div className="flex items-center justify-between text-[10px] font-mono text-[var(--color-text-secondary)] pt-1 border-t border-[var(--color-border)]">
-                  <span>Gr: {activeGas.specificGravity ? activeGas.specificGravity.toFixed(4) : '0.5756'}</span>
-                  <span>{activeGas.grossCalorificValue ? `${activeGas.grossCalorificValue.toFixed(0)} kcal/m³` : '8,884 kcal/m³'}</span>
+                  <span>Pc {activeGas.criticalPressure.toFixed(2)} bar, Tc {activeGas.criticalTemperature.toFixed(2)} K</span>
+                  <span>
+                    {activeGas.compressibilityFactor
+                      ? `Z std: ${activeGas.compressibilityFactor.toFixed(6)}`
+                      : activeGas.specificGravity
+                        ? `Gr: ${activeGas.specificGravity.toFixed(4)}`
+                        : 'Z std: Automático'}
+                  </span>
                 </div>
               </div>
 
@@ -800,8 +788,8 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
             </div>
 
             {/* Carga Neta Normalizada */}
-            <div className="p-4 sm:p-6 rounded-lg bg-[var(--color-canvas)] border border-[var(--color-border)] shadow-none">
-              <span className="text-xs font-mono text-[var(--color-text-secondary)] uppercase tracking-widest block mb-3 sm:mb-4">
+            <div className="pb-5 border-b border-[var(--color-border)]">
+              <span className="text-xs font-medium text-[var(--color-text-secondary)] block mb-2.5">
                 Volumen Transferido
               </span>
               <div className="flex items-baseline gap-2 sm:gap-3 mt-1 border-b border-[var(--color-border)] pb-3 sm:pb-4 mb-3 sm:mb-4">
@@ -897,7 +885,6 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
           ) : (
             <>
               <span>Asentar Operación en Cuenta de Balance</span>
-              <ArrowRight className="w-5 h-5" />
             </>
           )}
         </button>
@@ -1030,12 +1017,18 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                             type="text"
                             inputMode="decimal"
                             disabled={!pos.active}
-                            value={pos.pi}
+                            value={pos.piStr ?? String(pos.pi)}
                             onFocus={(e) => e.target.select()}
                             onChange={(e) => {
-                              let val = e.target.value.replace(/[^0-9.]/g, '');
-                              if (/^0\d+/.test(val)) val = val.replace(/^0+/, '');
-                              updateIndividualPosition(pos.id, 'pi', parseFloat(val) || 0);
+                              const val = sanitizeDecimalInput(e.target.value);
+                              setPositions(prev => prev.map(p => p.id === pos.id ? { ...p, piStr: val, pi: parseFloat(val) || 0 } : p));
+                            }}
+                            onBlur={() => {
+                              setPositions(prev => prev.map(p => {
+                                if (p.id !== pos.id) return p;
+                                const normalized = p.piStr && !isNaN(parseFloat(p.piStr)) ? String(parseFloat(p.piStr)) : '0';
+                                return { ...p, piStr: normalized, pi: parseFloat(normalized) || 0 };
+                              }));
                             }}
                             className="w-20 h-7 px-2 rounded-sm border border-[var(--color-border)] bg-[var(--color-surface)] focus:outline-none"
                           />
@@ -1045,12 +1038,18 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                             type="text"
                             inputMode="decimal"
                             disabled={!pos.active}
-                            value={pos.pf}
+                            value={pos.pfStr ?? String(pos.pf)}
                             onFocus={(e) => e.target.select()}
                             onChange={(e) => {
-                              let val = e.target.value.replace(/[^0-9.]/g, '');
-                              if (/^0\d+/.test(val)) val = val.replace(/^0+/, '');
-                              updateIndividualPosition(pos.id, 'pf', parseFloat(val) || 0);
+                              const val = sanitizeDecimalInput(e.target.value);
+                              setPositions(prev => prev.map(p => p.id === pos.id ? { ...p, pfStr: val, pf: parseFloat(val) || 0 } : p));
+                            }}
+                            onBlur={() => {
+                              setPositions(prev => prev.map(p => {
+                                if (p.id !== pos.id) return p;
+                                const normalized = p.pfStr && !isNaN(parseFloat(p.pfStr)) ? String(parseFloat(p.pfStr)) : '0';
+                                return { ...p, pfStr: normalized, pf: parseFloat(normalized) || 0 };
+                              }));
                             }}
                             className="w-20 h-7 px-2 rounded-sm border border-[var(--color-border)] bg-[var(--color-surface)] focus:outline-none"
                           />

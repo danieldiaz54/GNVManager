@@ -5,7 +5,10 @@
   "main": "index.js",
   "scripts": {
     "dev": "dotenv -e .env.development -- tsx watch src/infrastructure/webserver/server.ts",
+    "dev:local": "dotenv -e .env -- tsx watch src/infrastructure/webserver/server.ts",
     "dev:prod": "dotenv -e .env.production -- tsx watch src/infrastructure/webserver/server.ts",
+    "db:push:local": "dotenv -e .env -- prisma db push",
+    "db:seed:local": "dotenv -e .env -- tsx prisma/seed.ts && dotenv -e .env -- tsx prisma/seed-storage.ts",
     "db:push:dev": "dotenv -e .env.development -- prisma db push",
     "db:migrate:dev": "dotenv -e .env.development -- prisma migrate dev",
     "db:studio:dev": "dotenv -e .env.development -- prisma studio",

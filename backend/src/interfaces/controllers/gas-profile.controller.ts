@@ -8,7 +8,7 @@ const gasProfileSchema = z.object({
   name: z.string().min(1),
   reportDate: z.string().optional().nullable().transform(str => str ? new Date(str) : null),
   reportNumber: z.string().optional().nullable(),
-  methanePercentage: z.number().min(0).max(100),
+  methanePercentage: z.number().min(0).max(100).optional().nullable(),
   ethanePercentage: z.number().min(0).max(100).optional().nullable(),
   propanePercentage: z.number().min(0).max(100).optional().nullable(),
   isoButanePercentage: z.number().min(0).max(100).optional().nullable(),
@@ -20,13 +20,20 @@ const gasProfileSchema = z.object({
   carbonDioxidePercentage: z.number().min(0).max(100).optional().nullable(),
   oxygenPercentage: z.number().min(0).max(100).optional().nullable(),
   grossCalorificValue: z.number().optional().nullable(),
-  specificGravity: z.number().positive(),
+  specificGravity: z.number().positive().optional().nullable(),
   molarMass: z.number().positive(),
-  compressibilityFactor: z.number().optional().nullable(),
+  compressibilityFactor: z.number().positive().max(2).optional().nullable(),
   wobbeIndex: z.number().optional().nullable(),
   criticalPressure: z.number().positive(),
   criticalTemperature: z.number().positive(),
 });
+
+const getParamId = (req: Request): string | null => {
+  const raw = req.params.id;
+  if (typeof raw === 'string' && raw.length > 0) return raw;
+  if (Array.isArray(raw) && typeof raw[0] === 'string' && raw[0].length > 0) return raw[0];
+  return null;
+};
 
 export const gasProfileController = {
   async getProfiles(req: Request, res: Response): Promise<void> {
@@ -43,7 +50,11 @@ export const gasProfileController = {
 
   async getProfileById(req: Request, res: Response): Promise<void> {
     try {
-      const { id } = req.params;
+      const id = getParamId(req);
+      if (!id) {
+        res.status(400).json({ error: 'ID inválido' });
+        return;
+      }
       const profile = await prisma.gasProfile.findUnique({ where: { id } });
       if (!profile) {
         res.status(404).json({ error: 'Perfil no encontrado' });
@@ -80,7 +91,11 @@ export const gasProfileController = {
 
   async updateProfile(req: Request, res: Response): Promise<void> {
     try {
-      const { id } = req.params;
+      const id = getParamId(req);
+      if (!id) {
+        res.status(400).json({ error: 'ID inválido' });
+        return;
+      }
       const data = gasProfileSchema.parse(req.body);
 
       const existing = await prisma.gasProfile.findUnique({ where: { id } });
@@ -106,7 +121,11 @@ export const gasProfileController = {
 
   async deleteProfile(req: Request, res: Response): Promise<void> {
     try {
-      const { id } = req.params;
+      const id = getParamId(req);
+      if (!id) {
+        res.status(400).json({ error: 'ID inválido' });
+        return;
+      }
       const existing = await prisma.gasProfile.findUnique({ where: { id } });
       if (!existing) {
         res.status(404).json({ error: 'Perfil no encontrado' });

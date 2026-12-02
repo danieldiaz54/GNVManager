@@ -104,4 +104,36 @@ describe('CalculateThermodynamicTransferUseCase', () => {
         .toThrow(DivergenceException);
     });
   });
+
+  describe('Pre-calculated standardZFactor in GasComposition', () => {
+    it('uses provided standardZFactor directly for standard volume conversion and falls back when omitted', () => {
+      const initial: ThermodynamicState = { pressureBar: 20, temperatureK: 298.15 };
+      const final: ThermodynamicState = { pressureBar: 230, temperatureK: 298.15 };
+      const volumeLiters = 150;
+
+      const base = useCase.execute(initial, final, volumeLiters, {
+        molarMass: 16.6708,
+        criticalPressure: 46.0,
+        criticalTemperature: 191.0,
+      });
+
+      const withCustomZ = useCase.execute(initial, final, volumeLiters, {
+        molarMass: 16.6708,
+        criticalPressure: 46.0,
+        criticalTemperature: 191.0,
+        standardZFactor: 0.95,
+      });
+
+      const withNominalZ = useCase.execute(initial, final, volumeLiters, {
+        molarMass: 16.6708,
+        criticalPressure: 46.0,
+        criticalTemperature: 191.0,
+        standardZFactor: 0.998006,
+      });
+
+      expect(withCustomZ.massTransferredKg).toBe(base.massTransferredKg);
+      expect(withCustomZ.volumeTransferredSm3).toBeLessThan(withNominalZ.volumeTransferredSm3);
+      expect(withNominalZ.volumeTransferredSm3).toBeCloseTo(base.volumeTransferredSm3, 1);
+    });
+  });
 });

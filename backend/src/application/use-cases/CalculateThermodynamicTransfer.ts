@@ -127,7 +127,10 @@ export class CalculateThermodynamicTransferUseCase {
   }
 
   private calculateStandardVolume(massKg: number, gasComposition: GasComposition): number {
-    const zStd = this.calculateZFactor(STANDARD_PRESSURE_BAR, STANDARD_TEMPERATURE_K, gasComposition);
+    const zStd =
+      gasComposition.standardZFactor && gasComposition.standardZFactor > 0
+        ? gasComposition.standardZFactor
+        : this.calculateZFactor(STANDARD_PRESSURE_BAR, STANDARD_TEMPERATURE_K, gasComposition);
     const massGrams = massKg * 1000;
     const volumeLiters = (massGrams * zStd * UNIVERSAL_GAS_CONSTANT * STANDARD_TEMPERATURE_K) / (STANDARD_PRESSURE_BAR * gasComposition.molarMass);
     return volumeLiters / 1000;

@@ -35,7 +35,7 @@ export class LoginUserUseCase {
     const token = jwt.sign(
       { id: user.id, role: user.role },
       secret,
-      { expiresIn: process.env.JWT_EXPIRATION || '8h' }
+      { expiresIn: (process.env.JWT_EXPIRATION || '8h') as jwt.SignOptions['expiresIn'] }
     );
 
     return {

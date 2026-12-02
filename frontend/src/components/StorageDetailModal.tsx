@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { 
   X, 
@@ -8,13 +8,10 @@ import {
   Trash2, 
   Gauge, 
   Scale, 
-  ShieldCheck, 
   Wrench, 
   Thermometer, 
   Calendar,
-  Layers,
-  CheckCircle2,
-  Info
+  Layers
 } from 'lucide-react';
 import { StorageModuleDTO } from '../core/api/storage.service';
 
@@ -55,8 +52,8 @@ export default function StorageDetailModal({
       />
 
       {/* Contenedor Widescreen de Grado Industrial */}
-      <div className="flex min-h-full w-full items-center justify-center p-2 sm:p-4 md:p-6 text-center animate-fade-in">
-        <div className="relative transform overflow-hidden rounded-lg bg-white dark:bg-[#18181b] border border-[var(--color-border)] text-left shadow-2xl transition-all w-full max-w-5xl xl:max-w-6xl max-h-[92vh] flex flex-col animate-scale-in">
+      <div className="flex min-h-full w-full items-center justify-center p-2 sm:p-4 md:p-6 text-center">
+        <div className="relative transform overflow-hidden rounded-lg bg-white dark:bg-[#18181b] border border-[var(--color-border)] text-left shadow-xl w-full max-w-5xl xl:max-w-6xl max-h-[92vh] flex flex-col">
 
         
         {/* 1. Cabecera Industrial Widescreen */}

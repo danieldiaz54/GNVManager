@@ -11,7 +11,7 @@ const specificEnvPath = path.resolve(process.cwd(), envFileName);
 const fallbackEnvPath = path.resolve(process.cwd(), '.env');
 
 if (fs.existsSync(specificEnvPath)) {
-  dotenv.config({ path: specificEnvPath, override: true });
+  dotenv.config({ path: specificEnvPath });
 } else if (fs.existsSync(fallbackEnvPath)) {
   dotenv.config({ path: fallbackEnvPath });
 } else {
@@ -50,7 +50,7 @@ const corsOptions: cors.CorsOptions = {
     return callback(new Error(`CORS bloqueado para origen: ${origin}`));
   },
   credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
   optionsSuccessStatus: 200,
 };
@@ -99,7 +99,7 @@ app.use((err: any, req: Request, res: Response, next: NextFunction) => {
   });
 });
 
-if (process.env.VERCEL !== "1") {
+if (process.env.VERCEL !== "1" && !process.env.VITEST) {
   const PORT = process.env.PORT || 3000;
   app.listen(PORT, () => {
     console.log(`[Seguridad Activada] Servidor escuchando en el puerto ${PORT}`);

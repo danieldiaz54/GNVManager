@@ -1,8 +1,11 @@
 import { Router } from 'express';
 import { ReconciliationController } from '../../../interfaces/controllers/reconciliation.controller';
+import { requireAuth } from '../middlewares/auth.middleware';
 
 const router = Router();
 const reconciliationController = new ReconciliationController();
+
+router.use(requireAuth);
 
 router.post('/', reconciliationController.saveRecord);
 router.post('/rack', reconciliationController.saveRackRecord);

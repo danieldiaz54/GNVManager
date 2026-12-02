@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { thermodynamicsService, TransferResult } from '../core/api/thermodynamic.service';
 import { psiToBar, celsiusToKelvin, barToPsi } from '../core/utils/UnitConversion';
 import { Gauge, Thermometer, Check, ChevronDown, ChevronUp, Sliders, RotateCcw } from 'lucide-react';
@@ -223,7 +223,7 @@ export default function RackCalculator({ onSave, isSaving = false }: RackCalcula
   };
 
   return (
-    <div className="space-y-6 w-full max-w-5xl mx-auto animate-fade-in">
+    <div className="space-y-6 w-full max-w-5xl mx-auto">
       
       {/* Encabezado Despejado */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-[var(--color-border)] gap-4">

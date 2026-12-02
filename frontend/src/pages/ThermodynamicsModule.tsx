@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Box, Layers, History } from 'lucide-react';
+import { Layers, History } from 'lucide-react';
 import DispatchConsole from '../components/DispatchConsole';
 import ReconciliationLedger from '../components/ReconciliationLedger';
 import RackDetailModal from '../components/RackDetailModal';
@@ -94,11 +94,11 @@ export default function ThermodynamicsModule() {
           >
             <History className="w-4 h-4 stroke-[1.8px]" />
             <span>Cuenta de Balance y Conciliación</span>
-            <span className="ml-1 text-xs font-mono px-2 py-0.5 rounded-full bg-[var(--color-canvas)] text-[var(--color-text-primary)] border border-[var(--color-border)] font-bold">
+            <span className="ml-1 text-xs font-mono px-1.5 py-0.5 rounded bg-[var(--color-canvas)] text-[var(--color-text-primary)] border border-[var(--color-border)] font-bold">
               {records.length}
             </span>
             {pendingSalesCount > 0 && (
-              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-[var(--color-alert-yellow-bg)] text-[var(--color-alert-yellow-text)] font-bold border border-[var(--color-alert-yellow-border)]">
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--color-alert-yellow-bg)] text-[var(--color-alert-yellow-text)] font-bold border border-[var(--color-alert-yellow-border)]">
                 {pendingSalesCount} pend.
               </span>
             )}

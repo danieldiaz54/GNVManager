@@ -28,7 +28,7 @@ export default function SaaSLayout() {
 
   const primaryMenuItems = [
     { path: '/app/viajes', label: 'Viajes', icon: Truck },
-    { path: '/app/aforo', label: 'Calculadora de Aforo', icon: Gauge },
+    { path: '/app/aforo', label: 'Cálculo de Aforo', icon: Gauge },
   ];
 
   const paramMenuItems = [

@@ -206,7 +206,7 @@ export default function AforoCalculatorModule() {
           </div>
           <div>
             <h1 className="text-xl sm:text-2xl font-sans font-semibold text-[var(--color-text-primary)] tracking-tight">
-              Calculadora de Aforo Físico
+              Cálculo de Aforo
             </h1>
             <p className="text-xs text-[var(--color-text-secondary)]">
               Lectura de manómetros por módulo, temperatura real y corte de inventario en estación

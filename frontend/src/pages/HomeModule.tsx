@@ -53,7 +53,7 @@ export default function HomeModule() {
     },
     {
       to: '/app/aforo',
-      title: 'Calculadora de Aforo Físico',
+      title: 'Cálculo de Aforo',
       description: 'Cálculo instantáneo de inventario por manómetros, temperatura real y corte diario.',
       meta: 'En sitio',
       icon: Gauge,

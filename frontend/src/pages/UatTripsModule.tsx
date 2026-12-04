@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Truck,
   Plus,
@@ -19,6 +20,10 @@ import { useAuth } from '../context/AuthContext';
 
 type TripTab = 'list' | 'loading' | 'unloading';
 
+interface UatTripsModuleProps {
+  initialTab?: TripTab;
+}
+
 interface CylinderFormRow {
   cylinderNumber: number;
   pi: string;
@@ -33,12 +38,25 @@ interface BankFormRow {
   pf: string;
 }
 
-export default function UatTripsModule() {
+export default function UatTripsModule({ initialTab = 'list' }: UatTripsModuleProps) {
   const { isAdmin, user } = useAuth();
+  const navigate = useNavigate();
   const canLoad = isAdmin || user?.stationType === 'MADRE';
   const canUnload = isAdmin || user?.stationType !== 'MADRE';
 
-  const [activeTab, setActiveTab] = useState<TripTab>('list');
+  const [activeTab, setActiveTab] = useState<TripTab>(initialTab);
+
+  useEffect(() => {
+    if (initialTab === 'loading' && !canLoad) {
+      navigate('/app/viajes', { replace: true });
+      return;
+    }
+    if (initialTab === 'unloading' && !canUnload) {
+      navigate('/app/viajes', { replace: true });
+      return;
+    }
+    setActiveTab(initialTab);
+  }, [initialTab, canLoad, canUnload, navigate]);
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
   const [trips, setTrips] = useState<UatTripDTO[]>([]);
@@ -217,7 +235,7 @@ export default function UatTripsModule() {
     setTargetTripForRequinteId(tripId);
     setSuccessMsg(null);
     setError(null);
-    setActiveTab('loading');
+    navigate('/app/viajes/cargue');
   };
 
   const handleGoUnloading = (tripId: string) => {
@@ -229,7 +247,7 @@ export default function UatTripsModule() {
     }
     setSuccessMsg(null);
     setError(null);
-    setActiveTab('unloading');
+    navigate('/app/viajes/descargue');
   };
 
   const handleSaveLoading = async () => {
@@ -319,7 +337,7 @@ export default function UatTripsModule() {
         notes: '',
       }));
       await loadData();
-      setActiveTab('list');
+      navigate('/app/viajes');
     } catch (err: unknown) {
       const apiErr = err as { response?: { data?: { error?: string } } };
       setError(apiErr.response?.data?.error || 'Error guardando operación de cargue');
@@ -391,7 +409,7 @@ export default function UatTripsModule() {
       setMassMeterKg('');
       setObservations('');
       await loadData();
-      setActiveTab('list');
+      navigate('/app/viajes');
       void handleOpenBalance(updated.id);
     } catch (err: unknown) {
       const apiErr = err as { response?: { data?: { error?: string } } };
@@ -451,64 +469,28 @@ export default function UatTripsModule() {
     );
   };
 
+  const headerTitle =
+    activeTab === 'loading'
+      ? 'Cargue y Requinte'
+      : activeTab === 'unloading'
+      ? 'Descargue en EDS'
+      : 'Viajes y Trazabilidad';
+
+  const HeaderIcon =
+    activeTab === 'loading' ? Flame : activeTab === 'unloading' ? Droplets : Truck;
+
   return (
     <div className="w-full max-w-7xl mx-auto space-y-6 py-4 px-2 sm:px-4 font-sans overflow-hidden">
       <div className="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-[var(--color-border)] gap-4">
         <div className="flex items-center gap-3">
           <div className="p-2.5 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-accent)]">
-            <Truck className="w-5 h-5 text-[var(--color-accent)] stroke-[1.8px]" />
+            <HeaderIcon className="w-5 h-5 text-[var(--color-accent)] stroke-[1.8px]" />
           </div>
           <div>
             <h1 className="text-xl sm:text-2xl font-sans font-semibold text-[var(--color-text-primary)] tracking-tight">
-              Viajes
+              {headerTitle}
             </h1>
-            <p className="text-xs text-[var(--color-text-secondary)]">
-              Cargue con requinte unificado en estación madre y descargue llave por llave en estaciones
-            </p>
           </div>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab('list')}
-            className={`px-3.5 py-2 min-h-[40px] rounded-md text-xs font-semibold border cursor-pointer ${
-              activeTab === 'list'
-                ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)] border-[var(--color-accent-border)]'
-                : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)]'
-            }`}
-          >
-            Viajes y Trazabilidad ({trips.length})
-          </button>
-          {canLoad && (
-            <button
-              type="button"
-              onClick={() => {
-                setLoadingMode('new');
-                setActiveTab('loading');
-              }}
-              className={`px-3.5 py-2 min-h-[40px] rounded-md text-xs font-semibold border cursor-pointer ${
-                activeTab === 'loading'
-                  ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)] border-[var(--color-accent-border)]'
-                  : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)]'
-              }`}
-            >
-              Cargue y Requinte
-            </button>
-          )}
-          {canUnload && (
-            <button
-              type="button"
-              onClick={() => setActiveTab('unloading')}
-              className={`px-3.5 py-2 min-h-[40px] rounded-md text-xs font-semibold border cursor-pointer ${
-                activeTab === 'unloading'
-                  ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)] border-[var(--color-accent-border)]'
-                  : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)]'
-              }`}
-            >
-              Descargue en EDS
-            </button>
-          )}
         </div>
       </div>
 
@@ -552,7 +534,7 @@ export default function UatTripsModule() {
                 type="button"
                 onClick={() => {
                   setLoadingMode('new');
-                  setActiveTab('loading');
+                  navigate('/app/viajes/cargue');
                 }}
                 className="flex items-center justify-center gap-1.5 px-4 py-2 min-h-[40px] text-xs font-semibold bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] rounded-md cursor-pointer w-full sm:w-auto"
               >
@@ -1091,7 +1073,7 @@ export default function UatTripsModule() {
           <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-3 border-t border-[var(--color-border)]">
             <button
               type="button"
-              onClick={() => setActiveTab('list')}
+              onClick={() => navigate('/app/viajes')}
               className="px-4 py-2 text-xs font-semibold border border-[var(--color-border)] bg-[var(--color-surface)] rounded cursor-pointer w-full sm:w-auto"
             >
               Cancelar
@@ -1435,7 +1417,7 @@ export default function UatTripsModule() {
           <div className="flex flex-col-reverse sm:flex-row justify-end gap-2">
             <button
               type="button"
-              onClick={() => setActiveTab('list')}
+              onClick={() => navigate('/app/viajes')}
               className="px-4 py-2 text-xs font-semibold border border-[var(--color-border)] bg-[var(--color-surface)] rounded cursor-pointer w-full sm:w-auto"
             >
               Cancelar

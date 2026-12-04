@@ -48,7 +48,9 @@ function App() {
             >
               <Route path="home" element={<HomeModule />} />
               <Route path="aforo" element={<AforoCalculatorModule />} />
-              <Route path="viajes" element={<UatTripsModule />} />
+              <Route path="viajes" element={<UatTripsModule initialTab="list" />} />
+              <Route path="viajes/cargue" element={<UatTripsModule initialTab="loading" />} />
+              <Route path="viajes/descargue" element={<UatTripsModule initialTab="unloading" />} />
               <Route path="estaciones" element={<AdminRoute><StationsFleetModule mode="stations" /></AdminRoute>} />
               <Route path="flota" element={<AdminRoute><StationsFleetModule mode="trailers" /></AdminRoute>} />
               <Route path="usuarios" element={<AdminRoute><UsersModule /></AdminRoute>} />

@@ -46,7 +46,7 @@ export default function HomeModule() {
   const modules = [
     {
       to: '/app/viajes',
-      title: 'Viajes UAT y Trazabilidad',
+      title: 'Viajes',
       description: 'Cargue con requinte unificado en estación madre y descargue llave por llave en estaciones.',
       meta: `${activeTripCount} ${activeTripCount === 1 ? 'viaje activo' : 'viajes activos'}`,
       icon: Truck,

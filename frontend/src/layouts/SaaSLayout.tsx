@@ -27,7 +27,7 @@ export default function SaaSLayout() {
   const paramDropdownRef = useRef<HTMLDivElement>(null);
 
   const primaryMenuItems = [
-    { path: '/app/viajes', label: 'Viajes UAT', icon: Truck },
+    { path: '/app/viajes', label: 'Viajes', icon: Truck },
     { path: '/app/aforo', label: 'Calculadora de Aforo', icon: Gauge },
   ];
 

@@ -462,7 +462,7 @@ export default function UatTripsModule() {
           </div>
           <div>
             <h1 className="text-xl sm:text-2xl font-sans font-semibold text-[var(--color-text-primary)] tracking-tight">
-              Viajes UAT y Trazabilidad
+              Viajes
             </h1>
             <p className="text-xs text-[var(--color-text-secondary)]">
               Cargue con requinte unificado en estación madre y descargue llave por llave en estaciones

@@ -208,9 +208,6 @@ export default function AforoCalculatorModule() {
             <h1 className="text-xl sm:text-2xl font-sans font-semibold text-[var(--color-text-primary)] tracking-tight">
               Cálculo de Aforo
             </h1>
-            <p className="text-xs text-[var(--color-text-secondary)]">
-              Lectura de manómetros por módulo, temperatura real y corte de inventario en estación
-            </p>
           </div>
         </div>
 
@@ -269,7 +266,7 @@ export default function AforoCalculatorModule() {
       <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg p-5 grid grid-cols-1 md:grid-cols-3 gap-4">
         <div>
           <label className="block text-[11px] font-bold text-[var(--color-text-secondary)] uppercase tracking-wider mb-1.5">
-            Estación / EDS
+            Estación
           </label>
           <select
             value={selectedStationId}
@@ -287,7 +284,7 @@ export default function AforoCalculatorModule() {
 
         <div>
           <label className="block text-[11px] font-bold text-[var(--color-text-secondary)] uppercase tracking-wider mb-1.5">
-            Fuente de Gas (Cromatografía)
+            Fuente de Gas
           </label>
           <select
             value={selectedGasProfileId}
@@ -329,7 +326,7 @@ export default function AforoCalculatorModule() {
         <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg overflow-hidden">
           <div className="px-5 py-3 bg-[var(--color-canvas)] border-b border-[var(--color-border)] flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-primary)]">
-              Lectura de Manómetros por Batería — {selectedStation.name}
+              Lectura de Manómetros por Batería
             </span>
             <span className="text-xs font-mono text-[var(--color-text-secondary)] tabular-nums">
               {selectedStation.banks.length} módulos · Capacidad total{' '}
@@ -353,7 +350,6 @@ export default function AforoCalculatorModule() {
                     <th className="py-2.5 px-4 font-bold">Módulo / Batería</th>
                     <th className="py-2.5 px-4 font-bold text-right">Configuración Física</th>
                     <th className="py-2.5 px-4 font-bold w-44">Presión Manómetro (bar)</th>
-                    <th className="py-2.5 px-4 font-bold text-right">Factor Z</th>
                     <th className="py-2.5 px-4 font-bold text-right">Volumen Est. (m³)</th>
                     <th className="py-2.5 px-4 font-bold text-right">Masa Est. (kg)</th>
                   </tr>
@@ -389,9 +385,6 @@ export default function AforoCalculatorModule() {
                               bar
                             </span>
                           </div>
-                        </td>
-                        <td className="py-3 px-4 text-right font-mono text-[var(--color-text-secondary)] tabular-nums">
-                          {bankRes ? bankRes.zFactor.toFixed(4) : '—'}
                         </td>
                         <td className="py-3 px-4 text-right font-mono font-bold text-[var(--color-accent)] tabular-nums">
                           {bankRes ? bankRes.volumeSm3.toFixed(2) : '0.00'}
@@ -429,7 +422,7 @@ export default function AforoCalculatorModule() {
                   type="text"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Observaciones opcionales (ej. turno noche, operador)"
+                  placeholder="Observaciones"
                   className="flex-1 h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] rounded focus:outline-none focus:border-[var(--color-accent)]"
                 />
               </div>
@@ -454,7 +447,7 @@ export default function AforoCalculatorModule() {
           <div className="px-5 py-3 bg-[var(--color-canvas)] border-b border-[var(--color-border)] flex items-center gap-2">
             <Clock className="w-4 h-4 text-[var(--color-accent)]" />
             <span className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-primary)]">
-              Últimos Cortes de Manómetros — {selectedStation.name}
+              Últimos Cortes de Manómetros
             </span>
           </div>
 

@@ -54,7 +54,7 @@ export default function HomeModule() {
     {
       to: '/app/aforo',
       title: 'Cálculo de Aforo',
-      description: 'Cálculo instantáneo de inventario por manómetros, temperatura real y corte diario.',
+      description: 'Cálculo instantáneo de inventario por manómetros, temperatura y corte diario.',
       meta: 'En sitio',
       icon: Gauge,
     },

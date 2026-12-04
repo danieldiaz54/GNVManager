@@ -304,7 +304,7 @@ export default function AforoCalculatorModule() {
 
         <div>
           <label className="block text-[11px] font-bold text-[var(--color-text-secondary)] uppercase tracking-wider mb-1.5">
-            Temperatura Real (°C)
+            Temperatura (°C)
           </label>
           <div className="flex items-center h-10 px-3 border border-[var(--color-border)] bg-[var(--color-canvas)] rounded focus-within:border-[var(--color-accent)] focus-within:ring-1 focus-within:ring-[var(--color-accent)]">
             <input

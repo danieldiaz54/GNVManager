@@ -65,14 +65,18 @@ model ReconciliationEvent {
   @@map("reconciliation_events")
 }
 
-// Modelo de Usuarios (Autenticación)
+// Modelo de Usuarios (Autenticación y RBAC por Estación)
 model User {
   id           String   @id @default(uuid())
   username     String   @unique
   fullName     String?  @map("full_name")
   passwordHash String   @map("password_hash")
-  role         String   @default("user")
+  role         String   @default("STATION_USER") // "ADMIN" | "STATION_USER" (compatible con "admin")
+  stationId    String?  @map("station_id")
+  active       Boolean  @default(true)
   createdAt    DateTime @default(now()) @map("created_at")
+
+  station Station? @relation(fields: [stationId], references: [id], onDelete: SetNull)
 
   @@map("users")
 }
@@ -172,6 +176,7 @@ model Station {
   createdAt              DateTime @default(now())
 
   banks              StationStorageBank[]
+  users              User[]
   originTrips        UatTrip[]                   @relation("TripOriginStation")
   unloadingStops     UatUnloadingStop[]
   inventorySnapshots StationInventorySnapshot[]
@@ -226,7 +231,7 @@ model UatTrip {
   tractorPlate             String?
   driverName               String?
   gasProfileId             String?
-  status                   String    @default("CARGANDO") // "CARGANDO" | "EN_RUTA" | "CERRADO"
+  status                   String    @default("ABIERTO") // "ABIERTO" | "CERRADO"
   totalMeteredVolumeSm3    Float     @default(0)
   totalCalculatedLoadedSm3 Float     @default(0)
   totalUnloadedUatSm3      Float     @default(0)

@@ -16,6 +16,7 @@ import { TrailerService, TrailerUnitDTO } from '../core/api/trailer.service';
 import { GasProfileDTO, thermodynamicsService } from '../core/api/thermodynamic.service';
 import { TripService, UatTripDTO } from '../core/api/trip.service';
 import { sanitizeDecimalInput } from '../core/utils/inputSanitizers';
+import { useAuth } from '../context/AuthContext';
 
 type TripTab = 'list' | 'loading' | 'unloading';
 
@@ -34,6 +35,10 @@ interface BankFormRow {
 }
 
 export default function UatTripsModule() {
+  const { isAdmin, user } = useAuth();
+  const canLoad = isAdmin || user?.stationType === 'MADRE';
+  const canUnload = isAdmin || user?.stationType !== 'MADRE';
+
   const [activeTab, setActiveTab] = useState<TripTab>('list');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
@@ -482,31 +487,35 @@ export default function UatTripsModule() {
           >
             Viajes y Trazabilidad ({trips.length})
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setLoadingMode('new');
-              setActiveTab('loading');
-            }}
-            className={`px-3.5 py-2 min-h-[40px] rounded-md text-xs font-semibold border cursor-pointer ${
-              activeTab === 'loading'
-                ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)] border-[var(--color-accent-border)]'
-                : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)]'
-            }`}
-          >
-            Cargue y Requinte
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('unloading')}
-            className={`px-3.5 py-2 min-h-[40px] rounded-md text-xs font-semibold border cursor-pointer ${
-              activeTab === 'unloading'
-                ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)] border-[var(--color-accent-border)]'
-                : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)]'
-            }`}
-          >
-            Descargue en EDS
-          </button>
+          {canLoad && (
+            <button
+              type="button"
+              onClick={() => {
+                setLoadingMode('new');
+                setActiveTab('loading');
+              }}
+              className={`px-3.5 py-2 min-h-[40px] rounded-md text-xs font-semibold border cursor-pointer ${
+                activeTab === 'loading'
+                  ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)] border-[var(--color-accent-border)]'
+                  : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)]'
+              }`}
+            >
+              Cargue y Requinte
+            </button>
+          )}
+          {canUnload && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('unloading')}
+              className={`px-3.5 py-2 min-h-[40px] rounded-md text-xs font-semibold border cursor-pointer ${
+                activeTab === 'unloading'
+                  ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)] border-[var(--color-accent-border)]'
+                  : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)]'
+              }`}
+            >
+              Descargue en EDS
+            </button>
+          )}
         </div>
       </div>
 
@@ -529,7 +538,7 @@ export default function UatTripsModule() {
         <div className="space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex flex-wrap gap-1.5">
-              {['ALL', 'CARGANDO', 'EN_RUTA', 'CERRADO'].map((st) => (
+              {['ALL', 'ABIERTO', 'CERRADO'].map((st) => (
                 <button
                   key={st}
                   type="button"
@@ -545,17 +554,19 @@ export default function UatTripsModule() {
               ))}
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setLoadingMode('new');
-                setActiveTab('loading');
-              }}
-              className="flex items-center justify-center gap-1.5 px-4 py-2 min-h-[40px] text-xs font-semibold bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] rounded-md cursor-pointer w-full sm:w-auto"
-            >
-              <Plus className="w-4 h-4" />
-              Registrar Nuevo Viaje
-            </button>
+            {canLoad && (
+              <button
+                type="button"
+                onClick={() => {
+                  setLoadingMode('new');
+                  setActiveTab('loading');
+                }}
+                className="flex items-center justify-center gap-1.5 px-4 py-2 min-h-[40px] text-xs font-semibold bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] rounded-md cursor-pointer w-full sm:w-auto"
+              >
+                <Plus className="w-4 h-4" />
+                Registrar Nuevo Viaje
+              </button>
+            )}
           </div>
 
           {loading ? (
@@ -622,20 +633,24 @@ export default function UatTripsModule() {
                           <div className="flex items-center justify-end gap-1.5 flex-wrap">
                             {trip.status !== 'CERRADO' && (
                               <>
-                                <button
-                                  type="button"
-                                  onClick={() => handleGoRequinte(trip.id)}
-                                  className="px-2.5 py-1 text-[11px] font-semibold border border-[var(--color-border)] bg-[var(--color-canvas)] text-[var(--color-text-primary)] hover:border-[var(--color-accent)] rounded cursor-pointer"
-                                >
-                                  + Requinte
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleGoUnloading(trip.id)}
-                                  className="px-2.5 py-1 text-[11px] font-semibold bg-[var(--color-accent)] text-white rounded cursor-pointer"
-                                >
-                                  + Descargue
-                                </button>
+                                {canLoad && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleGoRequinte(trip.id)}
+                                    className="px-2.5 py-1 text-[11px] font-semibold border border-[var(--color-border)] bg-[var(--color-canvas)] text-[var(--color-text-primary)] hover:border-[var(--color-accent)] rounded cursor-pointer"
+                                  >
+                                    + Requinte
+                                  </button>
+                                )}
+                                {canUnload && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleGoUnloading(trip.id)}
+                                    className="px-2.5 py-1 text-[11px] font-semibold bg-[var(--color-accent)] text-white rounded cursor-pointer"
+                                  >
+                                    + Descargue
+                                  </button>
+                                )}
                               </>
                             )}
                             <button
@@ -646,14 +661,16 @@ export default function UatTripsModule() {
                             >
                               <Eye className="w-3.5 h-3.5" />
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => void handleDeleteTrip(trip)}
-                              className="p-1.5 rounded text-[var(--color-alert-red-text)] hover:bg-[var(--color-alert-red-bg)] cursor-pointer"
-                              title="Eliminar Viaje"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteTrip(trip)}
+                                className="p-1.5 rounded text-[var(--color-alert-red-text)] hover:bg-[var(--color-alert-red-bg)] cursor-pointer"
+                                title="Eliminar Viaje"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -853,7 +870,8 @@ export default function UatTripsModule() {
                 <select
                   value={loadForm.originStationId}
                   onChange={(e) => setLoadForm((p) => ({ ...p, originStationId: e.target.value }))}
-                  className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded"
+                  disabled={!isAdmin}
+                  className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded disabled:opacity-75"
                 >
                   {stations.map((s) => (
                     <option key={s.id} value={s.id} className="bg-white dark:bg-[#18181b]">
@@ -1165,7 +1183,8 @@ export default function UatTripsModule() {
                     setUnloadStationId(e.target.value);
                     initUnloadingForTripAndStation(unloadTripId, e.target.value);
                   }}
-                  className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded"
+                  disabled={!isAdmin}
+                  className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded disabled:opacity-75"
                 >
                   {stations.map((s) => (
                     <option key={s.id} value={s.id} className="bg-white dark:bg-[#18181b]">

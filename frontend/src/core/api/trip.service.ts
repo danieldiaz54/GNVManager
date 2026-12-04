@@ -88,7 +88,7 @@ export interface UatTripDTO {
   tractorPlate?: string | null;
   driverName?: string | null;
   gasProfileId?: string | null;
-  status: 'CARGANDO' | 'EN_RUTA' | 'CERRADO';
+  status: 'ABIERTO' | 'CERRADO';
   totalMeteredVolumeSm3: number;
   totalCalculatedLoadedSm3: number;
   totalUnloadedUatSm3: number;

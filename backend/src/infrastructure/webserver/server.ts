@@ -30,6 +30,7 @@ import { storageModuleRoutes } from './routes/storage-module.routes';
 import { stationRoutes } from './routes/station.routes';
 import { trailerRoutes } from './routes/trailer.routes';
 import { tripRoutes } from './routes/trip.routes';
+import { userRoutes } from './routes/user.routes';
 
 const app = express();
 
@@ -88,6 +89,7 @@ app.use('/api/v1/storage-modules', storageModuleRoutes);
 app.use('/api/v1/stations', stationRoutes);
 app.use('/api/v1/trailers', trailerRoutes);
 app.use('/api/v1/trips', tripRoutes);
+app.use('/api/v1/users', userRoutes);
 
 // Ruta base para Health Check
 app.get('/api/v1/health', (req: Request, res: Response) => {

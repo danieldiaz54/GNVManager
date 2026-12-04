@@ -12,6 +12,7 @@ import {
   Box,
   SlidersHorizontal,
   ChevronDown,
+  Users,
 } from 'lucide-react';
 import GasFlame from '../components/GasFlame';
 import { useAuth } from '../context/AuthContext';
@@ -19,7 +20,7 @@ import { useTheme } from '../context/ThemeContext';
 import { useState, useRef, useEffect } from 'react';
 
 export default function SaaSLayout() {
-  const { user, logout } = useAuth();
+  const { user, isAdmin, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -35,6 +36,7 @@ export default function SaaSLayout() {
     { path: '/app/estaciones', label: 'Estaciones y Flota UAT', icon: Building2 },
     { path: '/app/gas-profiles', label: 'Fuentes de Gas', icon: Database },
     { path: '/app/storage-modules', label: 'Almacenamientos', icon: Box },
+    { path: '/app/usuarios', label: 'Usuarios', icon: Users },
   ];
 
   const isParamActive = paramMenuItems.some((item) =>
@@ -107,50 +109,52 @@ export default function SaaSLayout() {
             );
           })}
 
-          {/* Dropdown Parametrización (100% sólido opaco) */}
-          <div className="relative" ref={paramDropdownRef}>
-            <button
-              type="button"
-              onClick={() => setParamDropdownOpen((prev) => !prev)}
-              className={`
-                flex items-center gap-2 px-3 py-2 rounded-md text-xs font-medium transition-colors whitespace-nowrap border cursor-pointer
-                ${isParamActive || paramDropdownOpen
-                  ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)] font-semibold border-[var(--color-accent-border)] shadow-2xs'
-                  : 'text-[var(--color-text-secondary)] border-transparent hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]'
-                }
-              `}
-            >
-              <SlidersHorizontal className={`w-4 h-4 stroke-[1.8px] ${isParamActive || paramDropdownOpen ? 'text-[var(--color-accent)]' : ''}`} />
-              <span>Parametrización</span>
-              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${paramDropdownOpen ? 'rotate-180' : ''}`} />
-            </button>
+          {/* Dropdown Parametrización (Solo Administradores, 100% sólido opaco) */}
+          {isAdmin && (
+            <div className="relative" ref={paramDropdownRef}>
+              <button
+                type="button"
+                onClick={() => setParamDropdownOpen((prev) => !prev)}
+                className={`
+                  flex items-center gap-2 px-3 py-2 rounded-md text-xs font-medium transition-colors whitespace-nowrap border cursor-pointer
+                  ${isParamActive || paramDropdownOpen
+                    ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)] font-semibold border-[var(--color-accent-border)] shadow-2xs'
+                    : 'text-[var(--color-text-secondary)] border-transparent hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]'
+                  }
+                `}
+              >
+                <SlidersHorizontal className={`w-4 h-4 stroke-[1.8px] ${isParamActive || paramDropdownOpen ? 'text-[var(--color-accent)]' : ''}`} />
+                <span>Parametrización</span>
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${paramDropdownOpen ? 'rotate-180' : ''}`} />
+              </button>
 
-            {paramDropdownOpen && (
-              <div className="absolute left-0 top-full mt-1.5 w-60 rounded-md border border-[var(--color-border)] bg-white dark:bg-[#18181b] shadow-lg py-1 z-50">
-                {paramMenuItems.map((item) => {
-                  const Icon = item.icon;
-                  const isActive = location.pathname.startsWith(item.path);
-                  return (
-                    <NavLink
-                      key={item.path}
-                      to={item.path}
-                      onClick={() => setParamDropdownOpen(false)}
-                      className={`
-                        flex items-center gap-2.5 px-3.5 py-2.5 text-xs transition-colors bg-white dark:bg-[#18181b]
-                        ${isActive
-                          ? 'text-[var(--color-accent)] font-semibold bg-[var(--color-accent-subtle)]'
-                          : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]'
-                        }
-                      `}
-                    >
-                      <Icon className="w-4 h-4 stroke-[1.8px] text-[var(--color-accent)] shrink-0" />
-                      <span>{item.label}</span>
-                    </NavLink>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+              {paramDropdownOpen && (
+                <div className="absolute left-0 top-full mt-1.5 w-60 rounded-md border border-[var(--color-border)] bg-white dark:bg-[#18181b] shadow-lg py-1 z-50">
+                  {paramMenuItems.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = location.pathname.startsWith(item.path);
+                    return (
+                      <NavLink
+                        key={item.path}
+                        to={item.path}
+                        onClick={() => setParamDropdownOpen(false)}
+                        className={`
+                          flex items-center gap-2.5 px-3.5 py-2.5 text-xs transition-colors bg-white dark:bg-[#18181b]
+                          ${isActive
+                            ? 'text-[var(--color-accent)] font-semibold bg-[var(--color-accent-subtle)]'
+                            : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]'
+                          }
+                        `}
+                      >
+                        <Icon className="w-4 h-4 stroke-[1.8px] text-[var(--color-accent)] shrink-0" />
+                        <span>{item.label}</span>
+                      </NavLink>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </nav>
 
         {/* Derecha: Acciones, Perfil y Menú Móvil */}
@@ -180,8 +184,8 @@ export default function SaaSLayout() {
               <p className="text-xs font-semibold leading-tight text-[var(--color-text-primary)] truncate" title={user?.fullName || user?.username}>
                 {user?.fullName || user?.username}
               </p>
-              <p className="text-[10px] text-[var(--color-text-secondary)] leading-tight">
-                {user?.role === 'admin' ? 'Administrador' : 'Operador'}
+              <p className="text-[10px] text-[var(--color-text-secondary)] leading-tight truncate">
+                {isAdmin ? 'Administrador' : user?.stationName || 'Usuario de Estación'}
               </p>
             </div>
             <button
@@ -217,7 +221,7 @@ export default function SaaSLayout() {
               {user?.fullName || user?.username}
             </p>
             <p className="text-[11px] text-[var(--color-text-secondary)]">
-              {user?.role === 'admin' ? 'Administrador del Sistema' : 'Operador'}
+              {isAdmin ? 'Administrador' : user?.stationName || 'Usuario de Estación'}
             </p>
           </div>
 
@@ -244,32 +248,34 @@ export default function SaaSLayout() {
               );
             })}
 
-            <div className="pt-2 mt-1 border-t border-[var(--color-border)]">
-              <span className="block px-3 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--color-text-secondary)]">
-                Parametrización
-              </span>
-              {paramMenuItems.map((item) => {
-                const Icon = item.icon;
-                const isActive = location.pathname.startsWith(item.path);
-                return (
-                  <NavLink
-                    key={item.path}
-                    to={item.path}
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={`
-                      flex items-center gap-3 px-3 py-2.5 rounded-md text-xs font-medium transition-colors border
-                      ${isActive 
-                        ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)] font-semibold border-[var(--color-accent-border)] shadow-2xs' 
-                        : 'text-[var(--color-text-secondary)] border-transparent hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]'
-                      }
-                    `}
-                  >
-                    <Icon className={`w-4 h-4 stroke-[1.8px] ${isActive ? 'text-[var(--color-accent)]' : ''}`} />
-                    <span>{item.label}</span>
-                  </NavLink>
-                );
-              })}
-            </div>
+            {isAdmin && (
+              <div className="pt-2 mt-1 border-t border-[var(--color-border)]">
+                <span className="block px-3 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--color-text-secondary)]">
+                  Parametrización
+                </span>
+                {paramMenuItems.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = location.pathname.startsWith(item.path);
+                  return (
+                    <NavLink
+                      key={item.path}
+                      to={item.path}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={`
+                        flex items-center gap-3 px-3 py-2.5 rounded-md text-xs font-medium transition-colors border
+                        ${isActive 
+                          ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)] font-semibold border-[var(--color-accent-border)] shadow-2xs' 
+                          : 'text-[var(--color-text-secondary)] border-transparent hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]'
+                        }
+                      `}
+                    >
+                      <Icon className={`w-4 h-4 stroke-[1.8px] ${isActive ? 'text-[var(--color-accent)]' : ''}`} />
+                      <span>{item.label}</span>
+                    </NavLink>
+                  );
+                })}
+              </div>
+            )}
           </nav>
 
           <div className="pt-2 border-t border-[var(--color-border)]">

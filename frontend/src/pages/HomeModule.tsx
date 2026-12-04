@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Gauge, Truck, Building2, Database, Box } from 'lucide-react';
+import { Gauge, Truck, Building2, Database, Box, Users } from 'lucide-react';
 import { thermodynamicsService } from '../core/api/thermodynamic.service';
 import { StorageService } from '../core/api/storage.service';
 import { StationService } from '../core/api/station.service';
@@ -12,25 +12,27 @@ export default function HomeModule() {
   const [storageCount, setStorageCount] = useState<number>(0);
   const [stationCount, setStationCount] = useState<number>(0);
   const [activeTripCount, setActiveTripCount] = useState<number>(0);
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
 
   useEffect(() => {
-    thermodynamicsService.getGasProfiles()
-      .then((res) => setProfileCount(res.length))
-      .catch(() => setProfileCount(0));
-
-    StorageService.getModules()
-      .then((res) => setStorageCount(res.length))
-      .catch(() => setStorageCount(0));
-
-    StationService.getStations()
-      .then((res) => setStationCount(res.length))
-      .catch(() => setStationCount(0));
-
     TripService.getTrips()
       .then((res) => setActiveTripCount(res.filter((t) => t.status !== 'CERRADO').length))
       .catch(() => setActiveTripCount(0));
-  }, []);
+
+    if (isAdmin) {
+      thermodynamicsService.getGasProfiles()
+        .then((res) => setProfileCount(res.length))
+        .catch(() => setProfileCount(0));
+
+      StorageService.getModules()
+        .then((res) => setStorageCount(res.length))
+        .catch(() => setStorageCount(0));
+
+      StationService.getStations()
+        .then((res) => setStationCount(res.length))
+        .catch(() => setStationCount(0));
+    }
+  }, [isAdmin]);
 
   const timeGreeting = () => {
     const hour = new Date().getHours();
@@ -43,21 +45,24 @@ export default function HomeModule() {
     user?.fullName ||
     (user?.username ? user.username.charAt(0).toUpperCase() + user.username.slice(1).replace('_', ' ') : 'Operador');
 
-  const modules = [
+  const coreModules = [
     {
       to: '/app/viajes',
       title: 'Viajes',
       description: 'Cargue con requinte unificado en estación madre y descargue llave por llave en estaciones.',
-      meta: `${activeTripCount} ${activeTripCount === 1 ? 'viaje activo' : 'viajes activos'}`,
+      meta: `${activeTripCount} ${activeTripCount === 1 ? 'viaje abierto' : 'viajes abiertos'}`,
       icon: Truck,
     },
     {
       to: '/app/aforo',
       title: 'Cálculo de Aforo',
       description: 'Cálculo instantáneo de inventario por manómetros, temperatura y corte diario.',
-      meta: 'En sitio',
+      meta: user?.stationName || 'En sitio',
       icon: Gauge,
     },
+  ];
+
+  const adminModules = [
     {
       to: '/app/estaciones',
       title: 'Estaciones y Flota UAT',
@@ -79,7 +84,16 @@ export default function HomeModule() {
       meta: `${storageCount} ${storageCount === 1 ? 'equipo' : 'equipos'}`,
       icon: Box,
     },
+    {
+      to: '/app/usuarios',
+      title: 'Usuarios y Accesos',
+      description: 'Gestión de administradores y usuarios asignados por estación.',
+      meta: 'Control RBAC',
+      icon: Users,
+    },
   ];
+
+  const modules = isAdmin ? [...coreModules, ...adminModules] : coreModules;
 
   return (
     <div className="w-full max-w-5xl mx-auto space-y-6 py-4 sm:py-6 px-2 sm:px-4 font-sans">

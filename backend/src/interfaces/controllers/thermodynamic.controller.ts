@@ -1,5 +1,9 @@
 import type { Request, Response } from 'express';
 import { z } from 'zod';
+import {
+  AuthenticatedRequest,
+  isAdminRole,
+} from '../../infrastructure/webserver/middlewares/auth.middleware';
 import { CalculateThermodynamicTransferUseCase } from '../../application/use-cases/CalculateThermodynamicTransfer';
 import {
   DivergenceException,
@@ -194,11 +198,25 @@ export class ThermodynamicController {
     }
   };
 
-  public calculateInstantAforo = async (req: Request, res: Response): Promise<void> => {
+  public calculateInstantAforo = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       const payload = aforoInstantSchema.parse(req.body);
-      const station = payload.stationId
-        ? await prisma.station.findUnique({ where: { id: payload.stationId } })
+      const admin = isAdminRole(req.user?.role);
+
+      if (!admin) {
+        if (!req.user?.stationId) {
+          res.status(403).json({ success: false, error: 'Tu usuario no tiene una estación asignada.' });
+          return;
+        }
+        if (payload.stationId && payload.stationId !== req.user.stationId) {
+          res.status(403).json({ success: false, error: 'Solo puedes calcular o guardar aforo de tu propia estación.' });
+          return;
+        }
+      }
+
+      const effectiveStationId = !admin ? req.user?.stationId ?? null : payload.stationId ?? null;
+      const station = effectiveStationId
+        ? await prisma.station.findUnique({ where: { id: effectiveStationId } })
         : null;
 
       const gasProfileId = payload.gasProfileId ?? station?.defaultGasProfileId ?? null;
@@ -246,10 +264,10 @@ export class ThermodynamicController {
       const roundedMaxCapacity = Number(maxCapacitySm3At250Bar.toFixed(2));
 
       let savedSnapshot = null;
-      if (payload.saveSnapshot && payload.stationId && station) {
+      if (payload.saveSnapshot && effectiveStationId && station) {
         savedSnapshot = await prisma.stationInventorySnapshot.create({
           data: {
-            stationId: payload.stationId,
+            stationId: effectiveStationId,
             snapshotType: payload.snapshotType,
             temperatureC: payload.temperatureC,
             gasProfileId,

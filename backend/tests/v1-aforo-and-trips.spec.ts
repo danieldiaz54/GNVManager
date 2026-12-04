@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { AddressInfo } from 'net';
 import type { Server } from 'http';
+import jwt from 'jsonwebtoken';
 import app from '../src/infrastructure/webserver/server';
 import { CalculateThermodynamicTransferUseCase } from '../src/application/use-cases/CalculateThermodynamicTransfer';
 import { PressureExceededException } from '../src/domain/entities/Thermodynamics';
@@ -103,11 +104,12 @@ describe('Protección JWT en nuevos endpoints Fase 1', () => {
     }
   });
 
-  it('rechaza con 401 peticiones sin token en /stations, /trailers, /trips y /thermodynamics/aforo-instant', async () => {
+  it('rechaza con 401 peticiones sin token en /stations, /trailers, /trips, /users y /thermodynamics/aforo-instant', async () => {
     const endpoints: Array<{ method: string; path: string }> = [
       { method: 'GET', path: '/api/v1/stations' },
       { method: 'GET', path: '/api/v1/trailers' },
       { method: 'GET', path: '/api/v1/trips' },
+      { method: 'GET', path: '/api/v1/users' },
       { method: 'POST', path: '/api/v1/thermodynamics/aforo-instant' },
     ];
 
@@ -119,5 +121,47 @@ describe('Protección JWT en nuevos endpoints Fase 1', () => {
       });
       expect(res.status).toBe(401);
     }
+  });
+
+  it('bloquea con 403 a STATION_USER en rutas exclusivas de ADMIN y a HIJA al crear viajes', async () => {
+    const secret = process.env.JWT_SECRET || 'fallback_secret_do_not_use_in_prod';
+    const hijaToken = jwt.sign(
+      {
+        id: 'station-user-1',
+        username: 'lamota_op',
+        role: 'STATION_USER',
+        stationId: 'station-hija-id',
+        stationName: 'EDS La Mota',
+        stationType: 'HIJA',
+      },
+      secret,
+      { expiresIn: '1h' }
+    );
+
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${hijaToken}`,
+    };
+
+    const usersRes = await fetch(`${baseUrl}/api/v1/users`, { headers });
+    expect(usersRes.status).toBe(403);
+
+    const createStationRes = await fetch(`${baseUrl}/api/v1/stations`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ name: 'Test', city: 'Montería' }),
+    });
+    expect(createStationRes.status).toBe(403);
+
+    const createTripRes = await fetch(`${baseUrl}/api/v1/trips`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        remisionNumber: '9999',
+        originStationId: 'station-madre-id',
+        trailerId: 'trailer-1',
+      }),
+    });
+    expect(createTripRes.status).toBe(403);
   });
 });

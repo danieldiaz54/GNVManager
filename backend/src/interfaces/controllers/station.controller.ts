@@ -1,5 +1,9 @@
-import type { Request, Response } from 'express';
+import type { Response } from 'express';
 import { z } from 'zod';
+import {
+  AuthenticatedRequest,
+  isAdminRole,
+} from '../../infrastructure/webserver/middlewares/auth.middleware';
 import { getParamId, handleControllerError, prisma } from './helpers';
 
 const stationSchema = z.object({
@@ -27,9 +31,13 @@ const bankSchema = z.object({
 });
 
 export const stationController = {
-  async getStations(_req: Request, res: Response): Promise<void> {
+  async getStations(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
+      const admin = isAdminRole(req.user?.role);
+      const where = !admin && req.user?.stationId ? { id: req.user.stationId } : {};
+
       const stations = await prisma.station.findMany({
+        where,
         orderBy: [{ stationType: 'desc' }, { name: 'asc' }],
         include: {
           banks: { orderBy: { displayOrder: 'asc' } },
@@ -41,11 +49,15 @@ export const stationController = {
     }
   },
 
-  async getStationById(req: Request, res: Response): Promise<void> {
+  async getStationById(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const id = getParamId(req);
       if (!id) {
         res.status(400).json({ success: false, error: 'ID inválido' });
+        return;
+      }
+      if (!isAdminRole(req.user?.role) && req.user?.stationId !== id) {
+        res.status(403).json({ success: false, error: 'Solo puedes consultar tu propia estación.' });
         return;
       }
       const station = await prisma.station.findUnique({
@@ -69,7 +81,7 @@ export const stationController = {
     }
   },
 
-  async createStation(req: Request, res: Response): Promise<void> {
+  async createStation(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const data = stationSchema.parse(req.body);
       const existing = await prisma.station.findUnique({ where: { name: data.name } });
@@ -87,7 +99,7 @@ export const stationController = {
     }
   },
 
-  async updateStation(req: Request, res: Response): Promise<void> {
+  async updateStation(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const id = getParamId(req);
       if (!id) {
@@ -111,7 +123,7 @@ export const stationController = {
     }
   },
 
-  async deleteStation(req: Request, res: Response): Promise<void> {
+  async deleteStation(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const id = getParamId(req);
       if (!id) {
@@ -130,7 +142,7 @@ export const stationController = {
     }
   },
 
-  async createBank(req: Request, res: Response): Promise<void> {
+  async createBank(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const stationId = getParamId(req);
       if (!stationId) {
@@ -159,7 +171,7 @@ export const stationController = {
     }
   },
 
-  async updateBank(req: Request, res: Response): Promise<void> {
+  async updateBank(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const stationId = getParamId(req, 'id');
       const bankId = getParamId(req, 'bankId');
@@ -188,7 +200,7 @@ export const stationController = {
     }
   },
 
-  async deleteBank(req: Request, res: Response): Promise<void> {
+  async deleteBank(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const stationId = getParamId(req, 'id');
       const bankId = getParamId(req, 'bankId');
@@ -210,11 +222,15 @@ export const stationController = {
     }
   },
 
-  async getSnapshots(req: Request, res: Response): Promise<void> {
+  async getSnapshots(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const stationId = getParamId(req);
       if (!stationId) {
         res.status(400).json({ success: false, error: 'ID de estación inválido' });
+        return;
+      }
+      if (!isAdminRole(req.user?.role) && req.user?.stationId !== stationId) {
+        res.status(403).json({ success: false, error: 'Solo puedes consultar cortes de tu estación.' });
         return;
       }
       const snapshots = await prisma.stationInventorySnapshot.findMany({

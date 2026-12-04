@@ -18,8 +18,10 @@ import {
   thermodynamicsService,
 } from '../core/api/thermodynamic.service';
 import { sanitizeDecimalInput } from '../core/utils/inputSanitizers';
+import { useAuth } from '../context/AuthContext';
 
 export default function AforoCalculatorModule() {
+  const { isAdmin } = useAuth();
   const [stations, setStations] = useState<StationDTO[]>([]);
   const [gasProfiles, setGasProfiles] = useState<GasProfileDTO[]>([]);
   const [selectedStationId, setSelectedStationId] = useState('');
@@ -271,8 +273,8 @@ export default function AforoCalculatorModule() {
           <select
             value={selectedStationId}
             onChange={(e) => handleStationChange(e.target.value)}
-            disabled={loading}
-            className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] rounded focus:outline-none focus:border-[var(--color-accent)]"
+            disabled={loading || !isAdmin}
+            className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] rounded focus:outline-none focus:border-[var(--color-accent)] disabled:opacity-75"
           >
             {stations.map((st) => (
               <option key={st.id} value={st.id} className="bg-white dark:bg-[#18181b]">

@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import bcrypt from 'bcrypt';
 
 const prisma = new PrismaClient();
 
@@ -156,7 +157,48 @@ async function main() {
     });
   }
 
-  console.log('Seed del piloto Montería (estaciones, bancos ordenados y flota UAT) completado en BD dev.');
+  // Normalizar viajes previos de dev a ABIERTO
+  await prisma.uatTrip.updateMany({
+    where: { status: { in: ['CARGANDO', 'EN_RUTA'] } },
+    data: { status: 'ABIERTO' },
+  });
+
+  // Usuarios de estación de ejemplo para probar RBAC en piloto Montería
+  const sabanas = await prisma.station.findUnique({ where: { name: 'EDS Sabanas' } });
+  const laMota = await prisma.station.findUnique({ where: { name: 'EDS La Mota' } });
+  const defaultPassHash = await bcrypt.hash('gnv123456', 10);
+
+  if (sabanas) {
+    await prisma.user.upsert({
+      where: { username: 'sabanas_op' },
+      update: { fullName: 'Operador EDS Sabanas', role: 'STATION_USER', stationId: sabanas.id, active: true },
+      create: {
+        username: 'sabanas_op',
+        fullName: 'Operador EDS Sabanas',
+        passwordHash: defaultPassHash,
+        role: 'STATION_USER',
+        stationId: sabanas.id,
+        active: true,
+      },
+    });
+  }
+
+  if (laMota) {
+    await prisma.user.upsert({
+      where: { username: 'lamota_op' },
+      update: { fullName: 'Administrador EDS La Mota', role: 'STATION_USER', stationId: laMota.id, active: true },
+      create: {
+        username: 'lamota_op',
+        fullName: 'Administrador EDS La Mota',
+        passwordHash: defaultPassHash,
+        role: 'STATION_USER',
+        stationId: laMota.id,
+        active: true,
+      },
+    });
+  }
+
+  console.log('Seed del piloto Montería (estaciones, bancos ordenados, flota UAT y usuarios de estación) completado en BD dev.');
 }
 
 main()

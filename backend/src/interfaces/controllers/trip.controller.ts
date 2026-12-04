@@ -1,5 +1,9 @@
-import type { Request, Response } from 'express';
+import type { Response } from 'express';
 import { z } from 'zod';
+import {
+  AuthenticatedRequest,
+  isAdminRole,
+} from '../../infrastructure/webserver/middlewares/auth.middleware';
 import { CalculateThermodynamicTransferUseCase } from '../../application/use-cases/CalculateThermodynamicTransfer';
 import { CylinderTransferInput, STANDARD_PRESSURE_BAR } from '../../domain/entities/Thermodynamics';
 import { getParamId, handleControllerError, prisma, resolveGasComposition } from './helpers';
@@ -91,14 +95,35 @@ function resolveMeteredVolume(ev: z.infer<typeof loadingEventInputSchema>): numb
 }
 
 export const tripController = {
-  async getTrips(req: Request, res: Response): Promise<void> {
+  async getTrips(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { status, trailerId, originStationId } = req.query;
-      const where: Record<string, string> = {};
+      const admin = isAdminRole(req.user?.role);
+      const userStationId = req.user?.stationId ?? null;
+      const userStationType = req.user?.stationType ?? null;
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const where: Record<string, any> = {};
       if (typeof status === 'string' && status.length > 0) where.status = status;
       if (typeof trailerId === 'string' && trailerId.length > 0) where.trailerId = trailerId;
       if (typeof originStationId === 'string' && originStationId.length > 0) {
         where.originStationId = originStationId;
+      }
+
+      if (!admin) {
+        if (!userStationId) {
+          res.status(200).json({ success: true, data: [] });
+          return;
+        }
+        if (userStationType === 'MADRE') {
+          where.originStationId = userStationId;
+        } else {
+          // Usuario de Estación Hija: ve viajes ABIERTOS (para poder descargar) o viajes donde su estación participó
+          where.OR = [
+            { status: 'ABIERTO' },
+            { unloadingStops: { some: { stationId: userStationId } } },
+          ];
+        }
       }
 
       const trips = await prisma.uatTrip.findMany({
@@ -125,7 +150,7 @@ export const tripController = {
     }
   },
 
-  async getTripById(req: Request, res: Response): Promise<void> {
+  async getTripById(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const id = getParamId(req);
       if (!id) {
@@ -153,6 +178,18 @@ export const tripController = {
       if (!trip) {
         res.status(404).json({ success: false, error: 'Viaje no encontrado' });
         return;
+      }
+
+      if (!isAdminRole(req.user?.role)) {
+        const userStationId = req.user?.stationId;
+        const allowed =
+          trip.originStationId === userStationId ||
+          trip.status === 'ABIERTO' ||
+          trip.unloadingStops.some((s) => s.stationId === userStationId);
+        if (!allowed) {
+          res.status(403).json({ success: false, error: 'No tienes acceso a este viaje.' });
+          return;
+        }
       }
 
       const baseExpectedSm3 =
@@ -186,9 +223,21 @@ export const tripController = {
     }
   },
 
-  async createTrip(req: Request, res: Response): Promise<void> {
+  async createTrip(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const parsed = createTripSchema.parse(req.body);
+      const admin = isAdminRole(req.user?.role);
+
+      if (!admin) {
+        if (!req.user?.stationId || req.user.stationType !== 'MADRE') {
+          res.status(403).json({
+            success: false,
+            error: 'Solo administradores o usuarios de Estación Madre pueden crear viajes.',
+          });
+          return;
+        }
+        parsed.originStationId = req.user.stationId;
+      }
 
       const [originStation, trailer] = await Promise.all([
         prisma.station.findUnique({ where: { id: parsed.originStationId } }),
@@ -292,7 +341,7 @@ export const tripController = {
             gasProfileId,
             notes: parsed.notes ?? null,
             startedAt: parsed.startedAt,
-            status: loadingData ? 'EN_RUTA' : 'CARGANDO',
+            status: 'ABIERTO',
             totalMeteredVolumeSm3: meteredLoadedSm3,
             totalCalculatedLoadedSm3: calculatedLoadedSm3,
             loadingEvents: loadingData ? { create: [loadingData] } : undefined,
@@ -312,11 +361,20 @@ export const tripController = {
     }
   },
 
-  async addLoadingEvent(req: Request, res: Response): Promise<void> {
+  async addLoadingEvent(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const tripId = getParamId(req);
       if (!tripId) {
         res.status(400).json({ success: false, error: 'ID de viaje inválido' });
+        return;
+      }
+
+      const admin = isAdminRole(req.user?.role);
+      if (!admin && req.user?.stationType !== 'MADRE') {
+        res.status(403).json({
+          success: false,
+          error: 'Solo administradores o usuarios de Estación Madre pueden registrar cargues o requintes.',
+        });
         return;
       }
 
@@ -328,6 +386,13 @@ export const tripController = {
 
       if (!trip) {
         res.status(404).json({ success: false, error: 'Viaje no encontrado' });
+        return;
+      }
+      if (!admin && trip.originStationId !== req.user?.stationId) {
+        res.status(403).json({
+          success: false,
+          error: 'Solo puedes registrar requintes en viajes de tu propia Estación Madre.',
+        });
         return;
       }
 
@@ -395,7 +460,7 @@ export const tripController = {
           data: {
             totalMeteredVolumeSm3: newTotalMetered,
             totalCalculatedLoadedSm3: newTotalCalculated,
-            status: trip.status === 'CARGANDO' ? 'EN_RUTA' : trip.status,
+            status: trip.status === 'CERRADO' ? 'CERRADO' : 'ABIERTO',
           },
           include: {
             originStation: true,
@@ -415,7 +480,7 @@ export const tripController = {
     }
   },
 
-  async addUnloadingStop(req: Request, res: Response): Promise<void> {
+  async addUnloadingStop(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const tripId = getParamId(req);
       if (!tripId) {
@@ -424,6 +489,18 @@ export const tripController = {
       }
 
       const payload = unloadingStopSchema.parse(req.body);
+      const admin = isAdminRole(req.user?.role);
+      if (!admin) {
+        if (!req.user?.stationId || req.user.stationType === 'MADRE') {
+          res.status(403).json({
+            success: false,
+            error: 'Solo administradores o usuarios de estación receptora pueden registrar descargues.',
+          });
+          return;
+        }
+        payload.stationId = req.user.stationId;
+      }
+
       const [trip, station] = await Promise.all([
         prisma.uatTrip.findUnique({
           where: { id: tripId },
@@ -572,7 +649,7 @@ export const tripController = {
             totalUnloadedUatSm3: newTotalUnloadedUat,
             totalUnloadedBanksSm3: newTotalUnloadedBanks,
             residualHeelSm3,
-            status: payload.isFinalStop ? 'CERRADO' : 'EN_RUTA',
+            status: payload.isFinalStop ? 'CERRADO' : 'ABIERTO',
             closedAt: payload.isFinalStop ? new Date() : null,
           },
           include: {
@@ -597,7 +674,7 @@ export const tripController = {
     }
   },
 
-  async deleteTrip(req: Request, res: Response): Promise<void> {
+  async deleteTrip(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const id = getParamId(req);
       if (!id) {

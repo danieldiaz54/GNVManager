@@ -45,18 +45,18 @@ export default function HomeModule() {
 
   const modules = [
     {
-      to: '/app/aforo',
-      title: 'Calculadora de Aforo Físico',
-      description: 'Cálculo instantáneo de inventario por manómetros, temperatura real y corte diario.',
-      meta: 'En sitio',
-      icon: Gauge,
-    },
-    {
       to: '/app/viajes',
       title: 'Viajes UAT y Trazabilidad',
       description: 'Cargue con requinte unificado en estación madre y descargue llave por llave en estaciones.',
       meta: `${activeTripCount} ${activeTripCount === 1 ? 'viaje activo' : 'viajes activos'}`,
       icon: Truck,
+    },
+    {
+      to: '/app/aforo',
+      title: 'Calculadora de Aforo Físico',
+      description: 'Cálculo instantáneo de inventario por manómetros, temperatura real y corte diario.',
+      meta: 'En sitio',
+      icon: Gauge,
     },
     {
       to: '/app/estaciones',

@@ -1,6 +1,5 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
-  LayoutDashboard,
   Gauge,
   Truck,
   Building2,
@@ -11,26 +10,60 @@ import {
   Moon,
   Database,
   Box,
+  SlidersHorizontal,
+  ChevronDown,
 } from 'lucide-react';
 import GasFlame from '../components/GasFlame';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 
 export default function SaaSLayout() {
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [paramDropdownOpen, setParamDropdownOpen] = useState(false);
+  const paramDropdownRef = useRef<HTMLDivElement>(null);
 
-  const menuItems = [
-    { path: '/app/home', label: 'Inicio', icon: LayoutDashboard },
-    { path: '/app/aforo', label: 'Calculadora de Aforo', icon: Gauge },
+  const primaryMenuItems = [
     { path: '/app/viajes', label: 'Viajes UAT', icon: Truck },
-    { path: '/app/estaciones', label: 'Estaciones y Flota', icon: Building2 },
+    { path: '/app/aforo', label: 'Calculadora de Aforo', icon: Gauge },
+  ];
+
+  const paramMenuItems = [
+    { path: '/app/estaciones', label: 'Estaciones y Flota UAT', icon: Building2 },
     { path: '/app/gas-profiles', label: 'Fuentes de Gas', icon: Database },
     { path: '/app/storage-modules', label: 'Almacenamientos', icon: Box },
   ];
+
+  const isParamActive = paramMenuItems.some((item) =>
+    location.pathname.startsWith(item.path)
+  );
+
+  useEffect(() => {
+    setParamDropdownOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        paramDropdownRef.current &&
+        !paramDropdownRef.current.contains(event.target as Node)
+      ) {
+        setParamDropdownOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setParamDropdownOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
 
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-[var(--color-canvas)] font-sans">
@@ -53,7 +86,7 @@ export default function SaaSLayout() {
 
         {/* Centro: Navegación Principal Horizontal (Visible en desktop) */}
         <nav className="flex max-md:hidden items-center gap-1 py-1">
-          {menuItems.map((item) => {
+          {primaryMenuItems.map((item) => {
             const Icon = item.icon;
             const isActive = location.pathname.startsWith(item.path);
             return (
@@ -61,7 +94,7 @@ export default function SaaSLayout() {
                 key={item.path}
                 to={item.path}
                 className={`
-                  flex items-center gap-2 px-3 py-2 rounded-md text-xs font-medium transition-all whitespace-nowrap border
+                  flex items-center gap-2 px-3 py-2 rounded-md text-xs font-medium transition-colors whitespace-nowrap border
                   ${isActive 
                     ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)] font-semibold border-[var(--color-accent-border)] shadow-2xs' 
                     : 'text-[var(--color-text-secondary)] border-transparent hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]'
@@ -73,6 +106,51 @@ export default function SaaSLayout() {
               </NavLink>
             );
           })}
+
+          {/* Dropdown Parametrización (100% sólido opaco) */}
+          <div className="relative" ref={paramDropdownRef}>
+            <button
+              type="button"
+              onClick={() => setParamDropdownOpen((prev) => !prev)}
+              className={`
+                flex items-center gap-2 px-3 py-2 rounded-md text-xs font-medium transition-colors whitespace-nowrap border cursor-pointer
+                ${isParamActive || paramDropdownOpen
+                  ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)] font-semibold border-[var(--color-accent-border)] shadow-2xs'
+                  : 'text-[var(--color-text-secondary)] border-transparent hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]'
+                }
+              `}
+            >
+              <SlidersHorizontal className={`w-4 h-4 stroke-[1.8px] ${isParamActive || paramDropdownOpen ? 'text-[var(--color-accent)]' : ''}`} />
+              <span>Parametrización</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${paramDropdownOpen ? 'rotate-180' : ''}`} />
+            </button>
+
+            {paramDropdownOpen && (
+              <div className="absolute left-0 top-full mt-1.5 w-60 rounded-md border border-[var(--color-border)] bg-white dark:bg-[#18181b] shadow-lg py-1 z-50">
+                {paramMenuItems.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = location.pathname.startsWith(item.path);
+                  return (
+                    <NavLink
+                      key={item.path}
+                      to={item.path}
+                      onClick={() => setParamDropdownOpen(false)}
+                      className={`
+                        flex items-center gap-2.5 px-3.5 py-2.5 text-xs transition-colors bg-white dark:bg-[#18181b]
+                        ${isActive
+                          ? 'text-[var(--color-accent)] font-semibold bg-[var(--color-accent-subtle)]'
+                          : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]'
+                        }
+                      `}
+                    >
+                      <Icon className="w-4 h-4 stroke-[1.8px] text-[var(--color-accent)] shrink-0" />
+                      <span>{item.label}</span>
+                    </NavLink>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </nav>
 
         {/* Derecha: Acciones, Perfil y Menú Móvil */}
@@ -144,7 +222,7 @@ export default function SaaSLayout() {
           </div>
 
           <nav className="flex flex-col gap-1.5">
-            {menuItems.map((item) => {
+            {primaryMenuItems.map((item) => {
               const Icon = item.icon;
               const isActive = location.pathname.startsWith(item.path);
               return (
@@ -153,7 +231,7 @@ export default function SaaSLayout() {
                   to={item.path}
                   onClick={() => setMobileMenuOpen(false)}
                   className={`
-                    flex items-center gap-3 px-3 py-2.5 rounded-md text-xs font-medium transition-all border
+                    flex items-center gap-3 px-3 py-2.5 rounded-md text-xs font-medium transition-colors border
                     ${isActive 
                       ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)] font-semibold border-[var(--color-accent-border)] shadow-2xs' 
                       : 'text-[var(--color-text-secondary)] border-transparent hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]'
@@ -165,6 +243,33 @@ export default function SaaSLayout() {
                 </NavLink>
               );
             })}
+
+            <div className="pt-2 mt-1 border-t border-[var(--color-border)]">
+              <span className="block px-3 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--color-text-secondary)]">
+                Parametrización
+              </span>
+              {paramMenuItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = location.pathname.startsWith(item.path);
+                return (
+                  <NavLink
+                    key={item.path}
+                    to={item.path}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={`
+                      flex items-center gap-3 px-3 py-2.5 rounded-md text-xs font-medium transition-colors border
+                      ${isActive 
+                        ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)] font-semibold border-[var(--color-accent-border)] shadow-2xs' 
+                        : 'text-[var(--color-text-secondary)] border-transparent hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]'
+                      }
+                    `}
+                  >
+                    <Icon className={`w-4 h-4 stroke-[1.8px] ${isActive ? 'text-[var(--color-accent)]' : ''}`} />
+                    <span>{item.label}</span>
+                  </NavLink>
+                );
+              })}
+            </div>
           </nav>
 
           <div className="pt-2 border-t border-[var(--color-border)]">

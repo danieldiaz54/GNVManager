@@ -576,53 +576,51 @@ export default function UatTripsModule() {
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-[var(--color-canvas)] border-b border-[var(--color-border)] text-[10px] font-mono uppercase tracking-wider text-[var(--color-text-secondary)]">
-                      <th className="py-3 px-4 font-bold">Remisión</th>
-                      <th className="py-3 px-4 font-bold">UAT / Origen</th>
-                      <th className="py-3 px-4 font-bold">Eventos</th>
-                      <th className="py-3 px-4 font-bold text-right">Cargado Est. (m³)</th>
-                      <th className="py-3 px-4 font-bold text-right">Descargado UAT (m³)</th>
-                      <th className="py-3 px-4 font-bold text-center">Estado</th>
-                      <th className="py-3 px-4 font-bold text-right">Acciones</th>
+                      <th className="py-3 px-4 font-bold whitespace-nowrap">Remisión</th>
+                      <th className="py-3 px-4 font-bold whitespace-nowrap">Fecha</th>
+                      <th className="py-3 px-4 font-bold whitespace-nowrap">Placa UAT</th>
+                      <th className="py-3 px-4 font-bold whitespace-nowrap">Origen</th>
+                      <th className="py-3 px-4 font-bold whitespace-nowrap">Destino</th>
+                      <th className="py-3 px-4 font-bold text-right whitespace-nowrap">Medido Torre (m³)</th>
+                      <th className="py-3 px-4 font-bold text-right whitespace-nowrap">Cargado Est. (m³)</th>
+                      <th className="py-3 px-4 font-bold text-right whitespace-nowrap">Descargado UAT (m³)</th>
+                      <th className="py-3 px-4 font-bold text-center whitespace-nowrap">Estado</th>
+                      <th className="py-3 px-4 font-bold text-right whitespace-nowrap">Acciones</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--color-border)]">
                     {filteredTrips.map((trip) => (
                       <tr key={trip.id} className="hover:bg-[var(--color-surface-hover)]">
-                        <td className="py-3 px-4 font-mono font-bold text-[var(--color-text-primary)]">
+                        <td className="py-3 px-4 font-mono font-bold text-[var(--color-text-primary)] whitespace-nowrap">
                           #{trip.remisionNumber}
-                          <div className="text-[10px] font-normal text-[var(--color-text-secondary)]">
-                            {new Date(trip.startedAt).toLocaleDateString()}
-                          </div>
                         </td>
-                        <td className="py-3 px-4">
-                          <div className="font-mono font-bold text-[var(--color-accent)]">
-                            {trip.trailer.plate}
-                          </div>
-                          <div className="text-[11px] text-[var(--color-text-secondary)]">
-                            {trip.originStation.name}
-                          </div>
+                        <td className="py-3 px-4 font-mono text-[var(--color-text-secondary)] whitespace-nowrap tabular-nums">
+                          {new Date(trip.startedAt).toLocaleDateString()}
                         </td>
-                        <td className="py-3 px-4 text-[11px] text-[var(--color-text-secondary)]">
-                          <div>{trip.loadingEvents.length} cargue(s)</div>
-                          <div>
-                            {trip.unloadingStops.length === 0
-                              ? 'Sin paradas'
-                              : trip.unloadingStops.map((s) => s.station?.name).join(' -> ')}
-                          </div>
+                        <td className="py-3 px-4 font-mono font-bold text-[var(--color-accent)] whitespace-nowrap">
+                          {trip.trailer.plate}
                         </td>
-                        <td className="py-3 px-4 text-right font-mono font-semibold text-[var(--color-text-primary)] tabular-nums">
+                        <td className="py-3 px-4 text-[var(--color-text-primary)] whitespace-nowrap">
+                          {trip.originStation.name}
+                        </td>
+                        <td className="py-3 px-4 text-[var(--color-text-secondary)] whitespace-nowrap">
+                          {trip.unloadingStops.length === 0
+                            ? 'Sin paradas'
+                            : trip.unloadingStops.map((s) => s.station?.name).join(' → ')}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono text-[var(--color-text-secondary)] whitespace-nowrap tabular-nums">
+                          {trip.totalMeteredVolumeSm3 > 0
+                            ? trip.totalMeteredVolumeSm3.toFixed(1)
+                            : '—'}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono font-semibold text-[var(--color-text-primary)] whitespace-nowrap tabular-nums">
                           {trip.totalCalculatedLoadedSm3.toFixed(1)}
-                          {trip.totalMeteredVolumeSm3 > 0 && (
-                            <div className="text-[10px] text-[var(--color-text-secondary)]">
-                              Medido: {trip.totalMeteredVolumeSm3.toFixed(1)}
-                            </div>
-                          )}
                         </td>
-                        <td className="py-3 px-4 text-right font-mono font-semibold text-[var(--color-accent)] tabular-nums">
+                        <td className="py-3 px-4 text-right font-mono font-semibold text-[var(--color-accent)] whitespace-nowrap tabular-nums">
                           {trip.totalUnloadedUatSm3.toFixed(1)}
                         </td>
-                        <td className="py-3 px-4 text-center">{renderStatusBadge(trip.status)}</td>
-                        <td className="py-3 px-4 text-right">
+                        <td className="py-3 px-4 text-center whitespace-nowrap">{renderStatusBadge(trip.status)}</td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
                           <div className="flex items-center justify-end gap-1.5 flex-wrap">
                             {trip.status !== 'CERRADO' && (
                               <>

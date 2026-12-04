@@ -65,10 +65,17 @@ export default function HomeModule() {
   const adminModules = [
     {
       to: '/app/estaciones',
-      title: 'Estaciones y Flota UAT',
-      description: 'Administración de estaciones madre/hijas, baterías ordenadas y placas de tráileres.',
+      title: 'Estaciones',
+      description: 'Administración de estaciones madre/hijas y sus baterías físicas ordenadas.',
       meta: `${stationCount} ${stationCount === 1 ? 'estación' : 'estaciones'}`,
       icon: Building2,
+    },
+    {
+      to: '/app/flota',
+      title: 'Flota UAT',
+      description: 'Registro de placas de tráileres, tubos y capacidades de transporte.',
+      meta: 'Tráileres',
+      icon: Truck,
     },
     {
       to: '/app/gas-profiles',

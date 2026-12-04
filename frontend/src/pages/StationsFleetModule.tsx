@@ -23,8 +23,16 @@ import { sanitizeDecimalInput } from '../core/utils/inputSanitizers';
 
 type ActiveTab = 'stations' | 'trailers';
 
-export default function StationsFleetModule() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('stations');
+interface StationsFleetModuleProps {
+  mode?: ActiveTab;
+}
+
+export default function StationsFleetModule({ mode }: StationsFleetModuleProps) {
+  const [activeTab, setActiveTab] = useState<ActiveTab>(mode ?? 'stations');
+
+  useEffect(() => {
+    if (mode) setActiveTab(mode);
+  }, [mode]);
   const [stations, setStations] = useState<StationDTO[]>([]);
   const [trailers, setTrailers] = useState<TrailerUnitDTO[]>([]);
   const [gasProfiles, setGasProfiles] = useState<GasProfileDTO[]>([]);
@@ -329,44 +337,54 @@ export default function StationsFleetModule() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-[var(--color-border)] gap-4">
         <div className="flex items-center gap-3">
           <div className="p-2.5 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-accent)]">
-            <Building2 className="w-5 h-5 text-[var(--color-accent)] stroke-[1.8px]" />
+            {activeTab === 'stations' ? (
+              <Building2 className="w-5 h-5 text-[var(--color-accent)] stroke-[1.8px]" />
+            ) : (
+              <Truck className="w-5 h-5 text-[var(--color-accent)] stroke-[1.8px]" />
+            )}
           </div>
-          <div>
+          <div className="flex items-center gap-2.5">
             <h1 className="text-xl sm:text-2xl font-sans font-semibold text-[var(--color-text-primary)] tracking-tight">
-              Estaciones y Flota UAT
+              {mode === 'stations'
+                ? 'Estaciones'
+                : mode === 'trailers'
+                ? 'Flota UAT'
+                : 'Estaciones y Flota UAT'}
             </h1>
-            <p className="text-xs text-[var(--color-text-secondary)]">
-              Configuración física de estaciones, baterías ordenadas y placas de tráileres
-            </p>
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--color-canvas)] border border-[var(--color-border)] text-[var(--color-text-secondary)] font-bold">
+              {activeTab === 'stations' ? stations.length : trailers.length}
+            </span>
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab('stations')}
-            className={`flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-md text-xs font-semibold border cursor-pointer ${
-              activeTab === 'stations'
-                ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)] border-[var(--color-accent-border)]'
-                : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)]'
-            }`}
-          >
-            <Building2 className="w-4 h-4" />
-            Estaciones ({stations.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('trailers')}
-            className={`flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-md text-xs font-semibold border cursor-pointer ${
-              activeTab === 'trailers'
-                ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)] border-[var(--color-accent-border)]'
-                : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)]'
-            }`}
-          >
-            <Truck className="w-4 h-4" />
-            Flota UAT ({trailers.length})
-          </button>
-        </div>
+        {!mode && (
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab('stations')}
+              className={`flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-md text-xs font-semibold border cursor-pointer ${
+                activeTab === 'stations'
+                  ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)] border-[var(--color-accent-border)]'
+                  : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)]'
+              }`}
+            >
+              <Building2 className="w-4 h-4" />
+              Estaciones ({stations.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('trailers')}
+              className={`flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-md text-xs font-semibold border cursor-pointer ${
+                activeTab === 'trailers'
+                  ? 'bg-[var(--color-accent-subtle)] text-[var(--color-accent)] border-[var(--color-accent-border)]'
+                  : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)]'
+              }`}
+            >
+              <Truck className="w-4 h-4" />
+              Flota UAT ({trailers.length})
+            </button>
+          </div>
+        )}
       </div>
 
       {error && (

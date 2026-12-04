@@ -33,7 +33,8 @@ export default function SaaSLayout() {
   ];
 
   const paramMenuItems = [
-    { path: '/app/estaciones', label: 'Estaciones y Flota UAT', icon: Building2 },
+    { path: '/app/estaciones', label: 'Estaciones', icon: Building2 },
+    { path: '/app/flota', label: 'Flota UAT', icon: Truck },
     { path: '/app/gas-profiles', label: 'Fuentes de Gas', icon: Database },
     { path: '/app/storage-modules', label: 'Almacenamientos', icon: Box },
     { path: '/app/usuarios', label: 'Usuarios', icon: Users },

@@ -14,7 +14,6 @@ import {
 } from '../core/api/station.service';
 import {
   AforoInstantResult,
-  GasProfileDTO,
   thermodynamicsService,
 } from '../core/api/thermodynamic.service';
 import { sanitizeDecimalInput } from '../core/utils/inputSanitizers';
@@ -23,9 +22,7 @@ import { useAuth } from '../context/AuthContext';
 export default function AforoCalculatorModule() {
   const { isAdmin } = useAuth();
   const [stations, setStations] = useState<StationDTO[]>([]);
-  const [gasProfiles, setGasProfiles] = useState<GasProfileDTO[]>([]);
   const [selectedStationId, setSelectedStationId] = useState('');
-  const [selectedGasProfileId, setSelectedGasProfileId] = useState('');
 
   const [temperatureStr, setTemperatureStr] = useState('30');
   const [bankPressures, setBankPressures] = useState<Record<string, string>>({});
@@ -52,9 +49,6 @@ export default function AforoCalculatorModule() {
     });
     setBankPressures(initial);
     setTemperatureStr(String(station.defaultTempC ?? 30));
-    if (station.defaultGasProfileId) {
-      setSelectedGasProfileId(station.defaultGasProfileId);
-    }
     setResult(null);
     setSaveMessage(null);
     setError(null);
@@ -77,16 +71,8 @@ export default function AforoCalculatorModule() {
     const init = async () => {
       try {
         setLoading(true);
-        const [stList, gasList] = await Promise.all([
-          StationService.getStations(),
-          thermodynamicsService.getGasProfiles(),
-        ]);
+        const stList = await StationService.getStations();
         setStations(stList);
-        setGasProfiles(gasList);
-
-        if (gasList.length > 0) {
-          setSelectedGasProfileId(gasList[0].id);
-        }
 
         const defaultStation =
           stList.find((s) => s.stationType === 'HIJA') ?? stList[0] ?? null;
@@ -97,7 +83,7 @@ export default function AforoCalculatorModule() {
         }
       } catch (err) {
         console.error(err);
-        setError('Error cargando estaciones y fuentes de gas');
+        setError('Error cargando estaciones');
       } finally {
         setLoading(false);
       }
@@ -147,7 +133,6 @@ export default function AforoCalculatorModule() {
 
         const res = await thermodynamicsService.calculateInstantAforo({
           stationId: selectedStation.id,
-          gasProfileId: selectedGasProfileId || null,
           temperatureC: safeTemp,
           atmosphericPressureBar: selectedStation.atmosphericPressureBar,
           snapshotType,
@@ -176,7 +161,6 @@ export default function AforoCalculatorModule() {
       selectedStation,
       temperatureStr,
       bankPressures,
-      selectedGasProfileId,
       snapshotType,
       notes,
       loadSnapshots,
@@ -192,7 +176,7 @@ export default function AforoCalculatorModule() {
       void runAforoCalculation(false);
     }, 250);
     return () => clearTimeout(timer);
-  }, [selectedStation, hasAnyPressure, bankPressures, temperatureStr, selectedGasProfileId, runAforoCalculation]);
+  }, [selectedStation, hasAnyPressure, bankPressures, temperatureStr, runAforoCalculation]);
 
   const handleResetZero = () => {
     if (!selectedStation) return;
@@ -264,8 +248,8 @@ export default function AforoCalculatorModule() {
         </div>
       )}
 
-      {/* Parámetros de Estación, Temperatura y Gas */}
-      <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg p-5 grid grid-cols-1 md:grid-cols-3 gap-4">
+      {/* Parámetros de Estación y Temperatura */}
+      <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
           <label className="block text-[11px] font-bold text-[var(--color-text-secondary)] uppercase tracking-wider mb-1.5">
             Estación
@@ -279,26 +263,6 @@ export default function AforoCalculatorModule() {
             {stations.map((st) => (
               <option key={st.id} value={st.id} className="bg-white dark:bg-[#18181b]">
                 {st.name} ({st.city} — {st.stationType})
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <label className="block text-[11px] font-bold text-[var(--color-text-secondary)] uppercase tracking-wider mb-1.5">
-            Fuente de Gas
-          </label>
-          <select
-            value={selectedGasProfileId}
-            onChange={(e) => setSelectedGasProfileId(e.target.value)}
-            className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] rounded focus:outline-none focus:border-[var(--color-accent)]"
-          >
-            <option value="" className="bg-white dark:bg-[#18181b]">
-              Gas estándar por defecto
-            </option>
-            {gasProfiles.map((gp) => (
-              <option key={gp.id} value={gp.id} className="bg-white dark:bg-[#18181b]">
-                {gp.name} ({gp.molarMass.toFixed(2)} g/mol)
               </option>
             ))}
           </select>

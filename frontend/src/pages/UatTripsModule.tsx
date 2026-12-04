@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { StationDTO, StationService } from '../core/api/station.service';
 import { TrailerService, TrailerUnitDTO } from '../core/api/trailer.service';
-import { GasProfileDTO, thermodynamicsService } from '../core/api/thermodynamic.service';
 import { TripService, UatTripDTO } from '../core/api/trip.service';
 import { sanitizeDecimalInput } from '../core/utils/inputSanitizers';
 import { useAuth } from '../context/AuthContext';
@@ -45,7 +44,6 @@ export default function UatTripsModule() {
   const [trips, setTrips] = useState<UatTripDTO[]>([]);
   const [stations, setStations] = useState<StationDTO[]>([]);
   const [trailers, setTrailers] = useState<TrailerUnitDTO[]>([]);
-  const [gasProfiles, setGasProfiles] = useState<GasProfileDTO[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -64,7 +62,6 @@ export default function UatTripsModule() {
     trailerId: '',
     tractorPlate: '',
     driverName: '',
-    gasProfileId: '',
     initialPressureBar: '0',
     finalPressureBar: '0',
     initialTempC: '0',
@@ -96,16 +93,14 @@ export default function UatTripsModule() {
   const loadData = useCallback(async () => {
     try {
       setLoading(true);
-      const [trp, st, trl, gp] = await Promise.all([
+      const [trp, st, trl] = await Promise.all([
         TripService.getTrips(),
         StationService.getStations(),
         TrailerService.getTrailers(),
-        thermodynamicsService.getGasProfiles(),
       ]);
       setTrips(trp);
       setStations(st);
       setTrailers(trl);
-      setGasProfiles(gp);
 
       const mother = st.find((s) => s.stationType === 'MADRE') ?? st[0];
       const firstHija = st.find((s) => s.stationType === 'HIJA') ?? st[0];
@@ -114,7 +109,6 @@ export default function UatTripsModule() {
         ...prev,
         originStationId: prev.originStationId || mother?.id || '',
         trailerId: prev.trailerId || trl[0]?.id || '',
-        gasProfileId: prev.gasProfileId || gp[0]?.id || '',
       }));
 
       if (!unloadStationId && firstHija) {
@@ -271,7 +265,6 @@ export default function UatTripsModule() {
           trailerId: loadForm.trailerId,
           tractorPlate: loadForm.tractorPlate.trim() || null,
           driverName: loadForm.driverName.trim() || null,
-          gasProfileId: loadForm.gasProfileId || null,
           notes: loadForm.notes.trim() || null,
           initialLoading: {
             eventType: 'CARGUE_INICIAL',
@@ -919,25 +912,6 @@ export default function UatTripsModule() {
                   placeholder="Nombre del conductor"
                   className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded"
                 />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
-                  Fuente de Gas
-                </label>
-                <select
-                  value={loadForm.gasProfileId}
-                  onChange={(e) => setLoadForm((p) => ({ ...p, gasProfileId: e.target.value }))}
-                  className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded"
-                >
-                  <option value="" className="bg-white dark:bg-[#18181b]">
-                    Estándar del sistema
-                  </option>
-                  {gasProfiles.map((g) => (
-                    <option key={g.id} value={g.id} className="bg-white dark:bg-[#18181b]">
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
               </div>
             </div>
           ) : (

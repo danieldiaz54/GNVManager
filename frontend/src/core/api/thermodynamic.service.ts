@@ -1,5 +1,48 @@
 import axios from 'axios';
 import { API_BASE_URL } from './config';
+import { StationInventorySnapshotDTO } from './station.service';
+
+export interface AforoInstantBankInput {
+  bankId?: string | null;
+  label: string;
+  pressureBar: number;
+  totalCapacityLiters: number;
+}
+
+export interface AforoInstantRequest {
+  stationId?: string | null;
+  gasProfileId?: string | null;
+  temperatureC: number;
+  atmosphericPressureBar?: number;
+  snapshotType?: 'MIDNIGHT_CUTOFF' | 'ADHOC';
+  saveSnapshot?: boolean;
+  notes?: string | null;
+  banks: AforoInstantBankInput[];
+}
+
+export interface AforoInstantBankResult {
+  bankId: string | null;
+  label: string;
+  pressureBar: number;
+  totalCapacityLiters: number;
+  absolutePressureBar: number;
+  gaugePressureBar: number;
+  temperatureC: number;
+  zFactor: number;
+  massKg: number;
+  volumeSm3: number;
+}
+
+export interface AforoInstantResult {
+  atmosphericPressureBar: number;
+  temperatureC: number;
+  totalVolumeSm3: number;
+  totalMassKg: number;
+  maxCapacitySm3At250Bar: number;
+  occupancyPercent: number;
+  banks: AforoInstantBankResult[];
+  snapshot: StationInventorySnapshotDTO | null;
+}
 
 export interface AforoCertificationDTO {
   certified: boolean;
@@ -75,6 +118,8 @@ export interface IThermodynamicsService {
   calculateBatch(
     items: BatchCalculationItem[]
   ): Promise<Array<{ id: number | string; result: TransferResult }>>;
+
+  calculateInstantAforo(payload: AforoInstantRequest): Promise<AforoInstantResult>;
 }
 
 export class AxiosThermodynamicsService implements IThermodynamicsService {
@@ -150,6 +195,11 @@ export class AxiosThermodynamicsService implements IThermodynamicsService {
       }))
     });
 
+    return response.data.data;
+  }
+
+  async calculateInstantAforo(payload: AforoInstantRequest): Promise<AforoInstantResult> {
+    const response = await axios.post(`${this.baseURL}/thermodynamics/aforo-instant`, payload);
     return response.data.data;
   }
 }

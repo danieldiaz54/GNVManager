@@ -27,6 +27,48 @@ export interface AforoCertification {
   aforoSm3PerBar: number;
 }
 
+export interface InstantInventoryResult {
+  absolutePressureBar: number;
+  gaugePressureBar: number;
+  temperatureC: number;
+  zFactor: number;
+  massKg: number;
+  volumeSm3: number;
+}
+
+export interface CylinderTransferInput {
+  cylinderNumber: number;
+  initialPressureBarg: number;
+  finalPressureBarg: number;
+  volumeLiters: number;
+}
+
+export interface CylinderTransferItemResult {
+  cylinderNumber: number;
+  initialPressureBar: number;
+  finalPressureBar: number;
+  massKg: number;
+  volumeSm3: number;
+}
+
+export interface CylinderBatchTransferResult {
+  items: CylinderTransferItemResult[];
+  totalMassKg: number;
+  totalVolumeSm3: number;
+}
+
+export interface MassConversionResult {
+  massKg: number;
+  volumeSm3: number;
+  standardDensityKgPerSm3: number;
+}
+
+export interface VariationEvaluation {
+  differenceSm3: number;
+  variationPct: number;
+  status: 'OK' | 'WARNING' | 'ALERT';
+}
+
 export class DivergenceException extends Error {
   constructor(message: string) {
     super(message);

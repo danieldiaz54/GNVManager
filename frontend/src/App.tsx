@@ -6,6 +6,9 @@ import SaaSLayout from './layouts/SaaSLayout';
 import ThermodynamicsModule from './pages/ThermodynamicsModule';
 import GasProfilesModule from './pages/GasProfilesModule';
 import StorageModulesModule from './pages/StorageModulesModule';
+import AforoCalculatorModule from './pages/AforoCalculatorModule';
+import UatTripsModule from './pages/UatTripsModule';
+import StationsFleetModule from './pages/StationsFleetModule';
 
 import HomeModule from './pages/HomeModule';
 
@@ -35,6 +38,9 @@ function App() {
               } 
             >
               <Route path="home" element={<HomeModule />} />
+              <Route path="aforo" element={<AforoCalculatorModule />} />
+              <Route path="viajes" element={<UatTripsModule />} />
+              <Route path="estaciones" element={<StationsFleetModule />} />
               <Route path="thermodynamics" element={<ThermodynamicsModule />} />
               <Route path="gas-profiles" element={<GasProfilesModule />} />
               <Route path="storage-modules" element={<StorageModulesModule />} />

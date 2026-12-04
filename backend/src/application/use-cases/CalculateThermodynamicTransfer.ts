@@ -8,7 +8,13 @@ import {
   UNIVERSAL_GAS_CONSTANT, 
   STANDARD_PRESSURE_BAR, 
   STANDARD_TEMPERATURE_K,
-  AforoCertification
+  AforoCertification,
+  InstantInventoryResult,
+  CylinderTransferInput,
+  CylinderTransferItemResult,
+  CylinderBatchTransferResult,
+  MassConversionResult,
+  VariationEvaluation
 } from '../../domain/entities/Thermodynamics';
 
 // Capa 2: Use Cases (Application Business Rules)
@@ -168,6 +174,154 @@ export class CalculateThermodynamicTransferUseCase {
     return {
       certified: pStabilized >= 230,
       aforoSm3PerBar: totalDeltaP > 0 ? Number((totalVolumeSm3 / totalDeltaP).toFixed(4)) : 0
+    };
+  }
+
+  /**
+   * La Vara de Aforo: calcula el inventario físico instantáneo (kg y Sm³)
+   * a partir de presión manométrica (barg), presión atmosférica de la plaza y temperatura real (°C).
+   */
+  public calculateInstantInventory(
+    pressureBarg: number,
+    temperatureC: number,
+    volumeLiters: number,
+    atmosphericPressureBar = STANDARD_PRESSURE_BAR,
+    gasComposition: GasComposition = STANDARD_GAS_COMPOSITION
+  ): InstantInventoryResult {
+    if (!Number.isFinite(pressureBarg) || pressureBarg <= 0 || !Number.isFinite(volumeLiters) || volumeLiters <= 0) {
+      return {
+        absolutePressureBar: 0,
+        gaugePressureBar: 0,
+        temperatureC,
+        zFactor: 1,
+        massKg: 0,
+        volumeSm3: 0,
+      };
+    }
+
+    const absolutePressureBar = pressureBarg + atmosphericPressureBar;
+    if (absolutePressureBar > 265) {
+      throw new PressureExceededException(
+        `La presión absoluta excede el límite operativo de 265 bar: ${absolutePressureBar.toFixed(2)} bar`
+      );
+    }
+
+    const temperatureK = temperatureC + 273.15;
+    const zFactor = this.calculateZFactor(absolutePressureBar, temperatureK, gasComposition);
+    const massKg = this.calculateMass(absolutePressureBar, temperatureK, volumeLiters, gasComposition, zFactor);
+    const volumeSm3 = this.calculateStandardVolume(massKg, gasComposition);
+
+    return {
+      absolutePressureBar: Number(absolutePressureBar.toFixed(4)),
+      gaugePressureBar: Number(pressureBarg.toFixed(2)),
+      temperatureC: Number(temperatureC.toFixed(2)),
+      zFactor: Number(zFactor.toFixed(4)),
+      massKg: Number(massKg.toFixed(2)),
+      volumeSm3: Number(volumeSm3.toFixed(2)),
+    };
+  }
+
+  /**
+   * Calcula transferencia cilindro por cilindro / banco por banco tomando en cuenta
+   * temperatura inicial, temperatura final y presión atmosférica de la plaza.
+   */
+  public calculateCylinderBatchTransfer(
+    cylinders: CylinderTransferInput[],
+    initialTempC: number,
+    finalTempC: number,
+    mode: 'CARGUE' | 'DESCARGUE',
+    atmosphericPressureBar = STANDARD_PRESSURE_BAR,
+    gasComposition: GasComposition = STANDARD_GAS_COMPOSITION
+  ): CylinderBatchTransferResult {
+    let totalMassKg = 0;
+    let totalVolumeSm3 = 0;
+
+    const items: CylinderTransferItemResult[] = cylinders.map((c) => {
+      const initial = this.calculateInstantInventory(
+        c.initialPressureBarg,
+        initialTempC,
+        c.volumeLiters,
+        atmosphericPressureBar,
+        gasComposition
+      );
+      const final = this.calculateInstantInventory(
+        c.finalPressureBarg,
+        finalTempC,
+        c.volumeLiters,
+        atmosphericPressureBar,
+        gasComposition
+      );
+
+      const deltaMass =
+        mode === 'DESCARGUE'
+          ? Math.max(0, initial.massKg - final.massKg)
+          : Math.max(0, final.massKg - initial.massKg);
+      const deltaSm3 = this.calculateStandardVolume(deltaMass, gasComposition);
+
+      totalMassKg += deltaMass;
+      totalVolumeSm3 += deltaSm3;
+
+      return {
+        cylinderNumber: c.cylinderNumber,
+        initialPressureBar: Number(c.initialPressureBarg.toFixed(2)),
+        finalPressureBar: Number(c.finalPressureBarg.toFixed(2)),
+        massKg: Number(deltaMass.toFixed(2)),
+        volumeSm3: Number(deltaSm3.toFixed(2)),
+      };
+    });
+
+    return {
+      items,
+      totalMassKg: Number(totalMassKg.toFixed(2)),
+      totalVolumeSm3: Number(totalVolumeSm3.toFixed(2)),
+    };
+  }
+
+  /**
+   * Convierte masa medida (ej. futuro medidor másico en kg) a volumen estándar (Sm³).
+   */
+  public convertMassToStandardVolume(
+    massKg: number,
+    gasComposition: GasComposition = STANDARD_GAS_COMPOSITION
+  ): MassConversionResult {
+    const safeMass = Math.max(0, Number.isFinite(massKg) ? massKg : 0);
+    const volumeSm3 = this.calculateStandardVolume(safeMass, gasComposition);
+    const refVol1Kg = this.calculateStandardVolume(1, gasComposition);
+    const standardDensityKgPerSm3 =
+      volumeSm3 > 0 ? safeMass / volumeSm3 : refVol1Kg > 0 ? 1 / refVol1Kg : 0;
+
+    return {
+      massKg: Number(safeMass.toFixed(2)),
+      volumeSm3: Number(volumeSm3.toFixed(2)),
+      standardDensityKgPerSm3: Number(standardDensityKgPerSm3.toFixed(4)),
+    };
+  }
+
+  /**
+   * Evalúa la variación respecto al rango de tolerancia interno y regulatorio (SIC 3%).
+   */
+  public evaluateVariation(
+    expectedSm3: number,
+    actualSm3: number,
+    internalTolerancePct = 2.0,
+    regulatoryTolerancePct = 3.0
+  ): VariationEvaluation {
+    const differenceSm3 = Number((actualSm3 - expectedSm3).toFixed(2));
+    const variationPct =
+      expectedSm3 > 0 ? Number(((differenceSm3 / expectedSm3) * 100).toFixed(2)) : 0;
+    const absPct = Math.abs(variationPct);
+
+    const status: 'OK' | 'WARNING' | 'ALERT' =
+      absPct <= internalTolerancePct
+        ? 'OK'
+        : absPct <= regulatoryTolerancePct
+        ? 'WARNING'
+        : 'ALERT';
+
+    return {
+      differenceSm3,
+      variationPct,
+      status,
     };
   }
 }

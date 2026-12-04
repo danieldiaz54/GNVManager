@@ -1,0 +1,618 @@
+import type { Request, Response } from 'express';
+import { z } from 'zod';
+import { CalculateThermodynamicTransferUseCase } from '../../application/use-cases/CalculateThermodynamicTransfer';
+import { CylinderTransferInput, STANDARD_PRESSURE_BAR } from '../../domain/entities/Thermodynamics';
+import { getParamId, handleControllerError, prisma, resolveGasComposition } from './helpers';
+
+const thermo = new CalculateThermodynamicTransferUseCase();
+
+const loadingEventInputSchema = z.object({
+  eventType: z.enum(['CARGUE_INICIAL', 'REQUINTE']).default('CARGUE_INICIAL'),
+  eventDate: z.string().optional().nullable().transform((s) => (s ? new Date(s) : new Date())),
+  initialPressureBar: z.number().nonnegative().max(260),
+  finalPressureBar: z.number().nonnegative().max(260),
+  initialTempC: z.number().min(-20).max(80),
+  finalTempC: z.number().min(-20).max(80),
+  towerMeterInitial: z.number().nonnegative().optional().nullable(),
+  towerMeterFinal: z.number().nonnegative().optional().nullable(),
+  towerMeterVolumeSm3: z.number().nonnegative().optional().nullable(),
+  cvMeterInitial: z.number().nonnegative().optional().nullable(),
+  cvMeterFinal: z.number().nonnegative().optional().nullable(),
+  cvMeterVolumeSm3: z.number().nonnegative().optional().nullable(),
+  notes: z.string().optional().nullable(),
+});
+
+const createTripSchema = z.object({
+  remisionNumber: z.string().trim().min(1),
+  originStationId: z.string().min(1),
+  trailerId: z.string().min(1),
+  tractorPlate: z.string().trim().optional().nullable(),
+  driverName: z.string().trim().optional().nullable(),
+  gasProfileId: z.string().optional().nullable(),
+  notes: z.string().optional().nullable(),
+  startedAt: z.string().optional().nullable().transform((s) => (s ? new Date(s) : new Date())),
+  initialLoading: loadingEventInputSchema.optional(),
+});
+
+const unloadingStopSchema = z.object({
+  stationId: z.string().min(1),
+  isFinalStop: z.boolean().default(false),
+  arrivalTime: z.string().optional().nullable().transform((s) => (s ? new Date(s) : new Date())),
+  departureTime: z.string().optional().nullable().transform((s) => (s ? new Date(s) : null)),
+  uatTempC: z.number().min(-20).max(80),
+  ambientTempC: z.number().min(-20).max(80).optional().nullable(),
+  massMeterKg: z.number().nonnegative().optional().nullable(),
+  administratorName: z.string().trim().optional().nullable(),
+  observations: z.string().optional().nullable(),
+  cylinders: z
+    .array(
+      z.object({
+        cylinderNumber: z.number().int().positive(),
+        initialPressureBar: z.number().nonnegative().max(260),
+        finalPressureBar: z.number().nonnegative().max(260),
+      })
+    )
+    .min(1),
+  banks: z
+    .array(
+      z.object({
+        bankId: z.string().optional().nullable(),
+        bankLabel: z.string().trim().min(1),
+        totalCapacityLiters: z.number().positive(),
+        initialPressureBar: z.number().nonnegative().max(260),
+        finalPressureBar: z.number().nonnegative().max(260),
+      })
+    )
+    .default([]),
+});
+
+function resolveMeteredVolume(ev: z.infer<typeof loadingEventInputSchema>): number {
+  if (typeof ev.towerMeterVolumeSm3 === 'number' && ev.towerMeterVolumeSm3 > 0) {
+    return ev.towerMeterVolumeSm3;
+  }
+  if (
+    typeof ev.towerMeterFinal === 'number' &&
+    typeof ev.towerMeterInitial === 'number' &&
+    ev.towerMeterFinal >= ev.towerMeterInitial
+  ) {
+    return Number((ev.towerMeterFinal - ev.towerMeterInitial).toFixed(2));
+  }
+  if (typeof ev.cvMeterVolumeSm3 === 'number' && ev.cvMeterVolumeSm3 > 0) {
+    return ev.cvMeterVolumeSm3;
+  }
+  if (
+    typeof ev.cvMeterFinal === 'number' &&
+    typeof ev.cvMeterInitial === 'number' &&
+    ev.cvMeterFinal >= ev.cvMeterInitial
+  ) {
+    return Number((ev.cvMeterFinal - ev.cvMeterInitial).toFixed(2));
+  }
+  return 0;
+}
+
+export const tripController = {
+  async getTrips(req: Request, res: Response): Promise<void> {
+    try {
+      const { status, trailerId, originStationId } = req.query;
+      const where: Record<string, string> = {};
+      if (typeof status === 'string' && status.length > 0) where.status = status;
+      if (typeof trailerId === 'string' && trailerId.length > 0) where.trailerId = trailerId;
+      if (typeof originStationId === 'string' && originStationId.length > 0) {
+        where.originStationId = originStationId;
+      }
+
+      const trips = await prisma.uatTrip.findMany({
+        where,
+        orderBy: { startedAt: 'desc' },
+        include: {
+          originStation: true,
+          trailer: true,
+          loadingEvents: { orderBy: { eventDate: 'asc' } },
+          unloadingStops: {
+            orderBy: { stopOrder: 'asc' },
+            include: {
+              station: true,
+              cylinderReadings: { orderBy: { cylinderNumber: 'asc' } },
+              bankReadings: true,
+            },
+          },
+        },
+      });
+
+      res.status(200).json({ success: true, data: trips });
+    } catch (error) {
+      handleControllerError(res, error, 'Error consultando viajes UAT');
+    }
+  },
+
+  async getTripById(req: Request, res: Response): Promise<void> {
+    try {
+      const id = getParamId(req);
+      if (!id) {
+        res.status(400).json({ success: false, error: 'ID inválido' });
+        return;
+      }
+
+      const trip = await prisma.uatTrip.findUnique({
+        where: { id },
+        include: {
+          originStation: true,
+          trailer: true,
+          loadingEvents: { orderBy: { eventDate: 'asc' } },
+          unloadingStops: {
+            orderBy: { stopOrder: 'asc' },
+            include: {
+              station: true,
+              cylinderReadings: { orderBy: { cylinderNumber: 'asc' } },
+              bankReadings: true,
+            },
+          },
+        },
+      });
+
+      if (!trip) {
+        res.status(404).json({ success: false, error: 'Viaje no encontrado' });
+        return;
+      }
+
+      const baseExpectedSm3 =
+        trip.totalMeteredVolumeSm3 > 0
+          ? trip.totalMeteredVolumeSm3
+          : trip.totalCalculatedLoadedSm3;
+
+      const variation = thermo.evaluateVariation(
+        baseExpectedSm3,
+        trip.totalUnloadedUatSm3,
+        trip.originStation.tolerancePercent,
+        3.0
+      );
+
+      res.status(200).json({
+        success: true,
+        data: {
+          ...trip,
+          balance: {
+            meteredLoadedSm3: trip.totalMeteredVolumeSm3,
+            calculatedLoadedSm3: trip.totalCalculatedLoadedSm3,
+            totalUnloadedUatSm3: trip.totalUnloadedUatSm3,
+            totalUnloadedBanksSm3: trip.totalUnloadedBanksSm3,
+            residualHeelSm3: trip.residualHeelSm3,
+            variation,
+          },
+        },
+      });
+    } catch (error) {
+      handleControllerError(res, error, 'Error consultando detalle del viaje');
+    }
+  },
+
+  async createTrip(req: Request, res: Response): Promise<void> {
+    try {
+      const parsed = createTripSchema.parse(req.body);
+
+      const [originStation, trailer] = await Promise.all([
+        prisma.station.findUnique({ where: { id: parsed.originStationId } }),
+        prisma.trailerUnit.findUnique({ where: { id: parsed.trailerId } }),
+      ]);
+
+      if (!originStation) {
+        res.status(404).json({ success: false, error: 'Estación madre no encontrada' });
+        return;
+      }
+      if (!trailer) {
+        res.status(404).json({ success: false, error: 'Tráiler UAT no encontrado' });
+        return;
+      }
+
+      const gasProfileId = parsed.gasProfileId ?? originStation.defaultGasProfileId ?? null;
+      const gasComposition = await resolveGasComposition(gasProfileId);
+
+      const created = await prisma.$transaction(async (tx) => {
+        let meteredLoadedSm3 = 0;
+        let calculatedLoadedSm3 = 0;
+        let calculatedMassKg = 0;
+        let loadingData: {
+          eventType: string;
+          eventDate: Date;
+          initialPressureBar: number;
+          finalPressureBar: number;
+          initialTempC: number;
+          finalTempC: number;
+          towerMeterInitial?: number | null;
+          towerMeterFinal?: number | null;
+          towerMeterVolumeSm3?: number | null;
+          cvMeterInitial?: number | null;
+          cvMeterFinal?: number | null;
+          cvMeterVolumeSm3?: number | null;
+          calculatedVolumeSm3: number;
+          calculatedMassKg: number;
+          notes?: string | null;
+        } | null = null;
+
+        if (parsed.initialLoading) {
+          const ev = parsed.initialLoading;
+          const cylinders: CylinderTransferInput[] = Array.from(
+            { length: trailer.cylinderCount },
+            (_, idx) => ({
+              cylinderNumber: idx + 1,
+              initialPressureBarg: ev.initialPressureBar,
+              finalPressureBarg: ev.finalPressureBar,
+              volumeLiters: trailer.cylinderCapacityLiters,
+            })
+          );
+
+          const batchResult = thermo.calculateCylinderBatchTransfer(
+            cylinders,
+            ev.initialTempC,
+            ev.finalTempC,
+            'CARGUE',
+            originStation.atmosphericPressureBar,
+            gasComposition
+          );
+
+          const meteredVol = resolveMeteredVolume(ev);
+          meteredLoadedSm3 = meteredVol;
+          calculatedLoadedSm3 = batchResult.totalVolumeSm3;
+          calculatedMassKg = batchResult.totalMassKg;
+
+          loadingData = {
+            eventType: ev.eventType,
+            eventDate: ev.eventDate,
+            initialPressureBar: ev.initialPressureBar,
+            finalPressureBar: ev.finalPressureBar,
+            initialTempC: ev.initialTempC,
+            finalTempC: ev.finalTempC,
+            towerMeterInitial: ev.towerMeterInitial ?? null,
+            towerMeterFinal: ev.towerMeterFinal ?? null,
+            towerMeterVolumeSm3:
+              ev.towerMeterVolumeSm3 ??
+              (ev.towerMeterFinal != null && ev.towerMeterInitial != null
+                ? Number((ev.towerMeterFinal - ev.towerMeterInitial).toFixed(2))
+                : null),
+            cvMeterInitial: ev.cvMeterInitial ?? null,
+            cvMeterFinal: ev.cvMeterFinal ?? null,
+            cvMeterVolumeSm3:
+              ev.cvMeterVolumeSm3 ??
+              (ev.cvMeterFinal != null && ev.cvMeterInitial != null
+                ? Number((ev.cvMeterFinal - ev.cvMeterInitial).toFixed(2))
+                : null),
+            calculatedVolumeSm3: calculatedLoadedSm3,
+            calculatedMassKg,
+            notes: ev.notes ?? null,
+          };
+        }
+
+        return tx.uatTrip.create({
+          data: {
+            remisionNumber: parsed.remisionNumber,
+            originStationId: parsed.originStationId,
+            trailerId: parsed.trailerId,
+            tractorPlate: parsed.tractorPlate ?? null,
+            driverName: parsed.driverName ?? null,
+            gasProfileId,
+            notes: parsed.notes ?? null,
+            startedAt: parsed.startedAt,
+            status: loadingData ? 'EN_RUTA' : 'CARGANDO',
+            totalMeteredVolumeSm3: meteredLoadedSm3,
+            totalCalculatedLoadedSm3: calculatedLoadedSm3,
+            loadingEvents: loadingData ? { create: [loadingData] } : undefined,
+          },
+          include: {
+            originStation: true,
+            trailer: true,
+            loadingEvents: true,
+            unloadingStops: true,
+          },
+        });
+      });
+
+      res.status(201).json({ success: true, data: created });
+    } catch (error) {
+      handleControllerError(res, error, 'Error creando viaje UAT');
+    }
+  },
+
+  async addLoadingEvent(req: Request, res: Response): Promise<void> {
+    try {
+      const tripId = getParamId(req);
+      if (!tripId) {
+        res.status(400).json({ success: false, error: 'ID de viaje inválido' });
+        return;
+      }
+
+      const ev = loadingEventInputSchema.parse(req.body);
+      const trip = await prisma.uatTrip.findUnique({
+        where: { id: tripId },
+        include: { originStation: true, trailer: true, loadingEvents: true },
+      });
+
+      if (!trip) {
+        res.status(404).json({ success: false, error: 'Viaje no encontrado' });
+        return;
+      }
+
+      const gasComposition = await resolveGasComposition(
+        trip.gasProfileId ?? trip.originStation.defaultGasProfileId
+      );
+
+      const cylinders: CylinderTransferInput[] = Array.from(
+        { length: trip.trailer.cylinderCount },
+        (_, idx) => ({
+          cylinderNumber: idx + 1,
+          initialPressureBarg: ev.initialPressureBar,
+          finalPressureBarg: ev.finalPressureBar,
+          volumeLiters: trip.trailer.cylinderCapacityLiters,
+        })
+      );
+
+      const batchResult = thermo.calculateCylinderBatchTransfer(
+        cylinders,
+        ev.initialTempC,
+        ev.finalTempC,
+        'CARGUE',
+        trip.originStation.atmosphericPressureBar,
+        gasComposition
+      );
+
+      const meteredVol = resolveMeteredVolume(ev);
+      const newTotalMetered = Number((trip.totalMeteredVolumeSm3 + meteredVol).toFixed(2));
+      const newTotalCalculated = Number(
+        (trip.totalCalculatedLoadedSm3 + batchResult.totalVolumeSm3).toFixed(2)
+      );
+
+      const updatedTrip = await prisma.$transaction(async (tx) => {
+        await tx.uatLoadingEvent.create({
+          data: {
+            tripId,
+            eventType: ev.eventType,
+            eventDate: ev.eventDate,
+            initialPressureBar: ev.initialPressureBar,
+            finalPressureBar: ev.finalPressureBar,
+            initialTempC: ev.initialTempC,
+            finalTempC: ev.finalTempC,
+            towerMeterInitial: ev.towerMeterInitial ?? null,
+            towerMeterFinal: ev.towerMeterFinal ?? null,
+            towerMeterVolumeSm3:
+              ev.towerMeterVolumeSm3 ??
+              (ev.towerMeterFinal != null && ev.towerMeterInitial != null
+                ? Number((ev.towerMeterFinal - ev.towerMeterInitial).toFixed(2))
+                : null),
+            cvMeterInitial: ev.cvMeterInitial ?? null,
+            cvMeterFinal: ev.cvMeterFinal ?? null,
+            cvMeterVolumeSm3:
+              ev.cvMeterVolumeSm3 ??
+              (ev.cvMeterFinal != null && ev.cvMeterInitial != null
+                ? Number((ev.cvMeterFinal - ev.cvMeterInitial).toFixed(2))
+                : null),
+            calculatedVolumeSm3: batchResult.totalVolumeSm3,
+            calculatedMassKg: batchResult.totalMassKg,
+            notes: ev.notes ?? null,
+          },
+        });
+
+        return tx.uatTrip.update({
+          where: { id: tripId },
+          data: {
+            totalMeteredVolumeSm3: newTotalMetered,
+            totalCalculatedLoadedSm3: newTotalCalculated,
+            status: trip.status === 'CARGANDO' ? 'EN_RUTA' : trip.status,
+          },
+          include: {
+            originStation: true,
+            trailer: true,
+            loadingEvents: { orderBy: { eventDate: 'asc' } },
+            unloadingStops: {
+              orderBy: { stopOrder: 'asc' },
+              include: { station: true, cylinderReadings: true, bankReadings: true },
+            },
+          },
+        });
+      });
+
+      res.status(201).json({ success: true, data: updatedTrip });
+    } catch (error) {
+      handleControllerError(res, error, 'Error registrando cargue/requinte en viaje');
+    }
+  },
+
+  async addUnloadingStop(req: Request, res: Response): Promise<void> {
+    try {
+      const tripId = getParamId(req);
+      if (!tripId) {
+        res.status(400).json({ success: false, error: 'ID de viaje inválido' });
+        return;
+      }
+
+      const payload = unloadingStopSchema.parse(req.body);
+      const [trip, station] = await Promise.all([
+        prisma.uatTrip.findUnique({
+          where: { id: tripId },
+          include: {
+            originStation: true,
+            trailer: true,
+            loadingEvents: { orderBy: { eventDate: 'asc' } },
+            unloadingStops: { orderBy: { stopOrder: 'asc' } },
+          },
+        }),
+        prisma.station.findUnique({ where: { id: payload.stationId } }),
+      ]);
+
+      if (!trip) {
+        res.status(404).json({ success: false, error: 'Viaje no encontrado' });
+        return;
+      }
+      if (!station) {
+        res.status(404).json({ success: false, error: 'Estación destino no encontrada' });
+        return;
+      }
+
+      const gasComposition = await resolveGasComposition(
+        trip.gasProfileId ?? station.defaultGasProfileId ?? trip.originStation.defaultGasProfileId
+      );
+
+      // Cálculo cilindro por cilindro (llave por llave) para la UAT
+      const uatBatch = thermo.calculateCylinderBatchTransfer(
+        payload.cylinders.map((c) => ({
+          cylinderNumber: c.cylinderNumber,
+          initialPressureBarg: c.initialPressureBar,
+          finalPressureBarg: c.finalPressureBar,
+          volumeLiters: trip.trailer.cylinderCapacityLiters,
+        })),
+        payload.uatTempC,
+        payload.uatTempC,
+        'DESCARGUE',
+        station.atmosphericPressureBar ?? STANDARD_PRESSURE_BAR,
+        gasComposition
+      );
+
+      // Cálculo por almacenaje local en EDS (CARGUE = Pf - Pi)
+      const bankTempC = payload.ambientTempC ?? payload.uatTempC;
+      const bankResults = payload.banks.map((b, idx) => {
+        const resBank = thermo.calculateCylinderBatchTransfer(
+          [
+            {
+              cylinderNumber: idx + 1,
+              initialPressureBarg: b.initialPressureBar,
+              finalPressureBarg: b.finalPressureBar,
+              volumeLiters: b.totalCapacityLiters,
+            },
+          ],
+          bankTempC,
+          bankTempC,
+          'CARGUE',
+          station.atmosphericPressureBar ?? STANDARD_PRESSURE_BAR,
+          gasComposition
+        );
+        return {
+          bankId: b.bankId ?? null,
+          bankLabel: b.bankLabel,
+          initialPressureBar: b.initialPressureBar,
+          finalPressureBar: b.finalPressureBar,
+          calculatedVolumeSm3: resBank.totalVolumeSm3,
+          calculatedMassKg: resBank.totalMassKg,
+        };
+      });
+
+      const totalBankVolumeSm3 = Number(
+        bankResults.reduce((acc, b) => acc + b.calculatedVolumeSm3, 0).toFixed(2)
+      );
+      const totalBankMassKg = Number(
+        bankResults.reduce((acc, b) => acc + b.calculatedMassKg, 0).toFixed(2)
+      );
+
+      const massMeterSm3 =
+        typeof payload.massMeterKg === 'number' && payload.massMeterKg > 0
+          ? thermo.convertMassToStandardVolume(payload.massMeterKg, gasComposition).volumeSm3
+          : null;
+
+      // Si es último traslado, estimar el colchón residual remanente con las presiones finales de UAT
+      let residualHeelSm3 = trip.residualHeelSm3;
+      if (payload.isFinalStop) {
+        residualHeelSm3 = Number(
+          payload.cylinders
+            .reduce((acc, c) => {
+              const inv = thermo.calculateInstantInventory(
+                c.finalPressureBar,
+                payload.uatTempC,
+                trip.trailer.cylinderCapacityLiters,
+                station.atmosphericPressureBar ?? STANDARD_PRESSURE_BAR,
+                gasComposition
+              );
+              return acc + inv.volumeSm3;
+            }, 0)
+            .toFixed(2)
+        );
+      }
+
+      const stopOrder = trip.unloadingStops.length + 1;
+      const newTotalUnloadedUat = Number(
+        (trip.totalUnloadedUatSm3 + uatBatch.totalVolumeSm3).toFixed(2)
+      );
+      const newTotalUnloadedBanks = Number(
+        (trip.totalUnloadedBanksSm3 + totalBankVolumeSm3).toFixed(2)
+      );
+
+      const updatedTrip = await prisma.$transaction(async (tx) => {
+        await tx.uatUnloadingStop.create({
+          data: {
+            tripId,
+            stationId: payload.stationId,
+            stopOrder,
+            isFinalStop: payload.isFinalStop,
+            arrivalTime: payload.arrivalTime,
+            departureTime: payload.departureTime,
+            uatTempC: payload.uatTempC,
+            ambientTempC: payload.ambientTempC ?? null,
+            totalUatVolumeSm3: uatBatch.totalVolumeSm3,
+            totalUatMassKg: uatBatch.totalMassKg,
+            totalBankVolumeSm3,
+            totalBankMassKg,
+            massMeterKg: payload.massMeterKg ?? null,
+            massMeterSm3,
+            administratorName: payload.administratorName ?? null,
+            observations: payload.observations ?? null,
+            cylinderReadings: {
+              create: uatBatch.items.map((item) => ({
+                cylinderNumber: item.cylinderNumber,
+                initialPressureBar: item.initialPressureBar,
+                finalPressureBar: item.finalPressureBar,
+                calculatedVolumeSm3: item.volumeSm3,
+                calculatedMassKg: item.massKg,
+              })),
+            },
+            bankReadings: {
+              create: bankResults,
+            },
+          },
+        });
+
+        return tx.uatTrip.update({
+          where: { id: tripId },
+          data: {
+            totalUnloadedUatSm3: newTotalUnloadedUat,
+            totalUnloadedBanksSm3: newTotalUnloadedBanks,
+            residualHeelSm3,
+            status: payload.isFinalStop ? 'CERRADO' : 'EN_RUTA',
+            closedAt: payload.isFinalStop ? new Date() : null,
+          },
+          include: {
+            originStation: true,
+            trailer: true,
+            loadingEvents: { orderBy: { eventDate: 'asc' } },
+            unloadingStops: {
+              orderBy: { stopOrder: 'asc' },
+              include: {
+                station: true,
+                cylinderReadings: { orderBy: { cylinderNumber: 'asc' } },
+                bankReadings: true,
+              },
+            },
+          },
+        });
+      });
+
+      res.status(201).json({ success: true, data: updatedTrip });
+    } catch (error) {
+      handleControllerError(res, error, 'Error registrando descargue en estación');
+    }
+  },
+
+  async deleteTrip(req: Request, res: Response): Promise<void> {
+    try {
+      const id = getParamId(req);
+      if (!id) {
+        res.status(400).json({ success: false, error: 'ID inválido' });
+        return;
+      }
+      const existing = await prisma.uatTrip.findUnique({ where: { id } });
+      if (!existing) {
+        res.status(404).json({ success: false, error: 'Viaje no encontrado' });
+        return;
+      }
+      await prisma.uatTrip.delete({ where: { id } });
+      res.status(204).send();
+    } catch (error) {
+      handleControllerError(res, error, 'Error eliminando viaje UAT');
+    }
+  },
+};

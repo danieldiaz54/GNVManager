@@ -1,5 +1,17 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { LayoutDashboard, BarChart3, LogOut, Menu, X, Sun, Moon, Database, Box } from 'lucide-react';
+import {
+  LayoutDashboard,
+  Gauge,
+  Truck,
+  Building2,
+  LogOut,
+  Menu,
+  X,
+  Sun,
+  Moon,
+  Database,
+  Box,
+} from 'lucide-react';
 import GasFlame from '../components/GasFlame';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -13,7 +25,9 @@ export default function SaaSLayout() {
 
   const menuItems = [
     { path: '/app/home', label: 'Inicio', icon: LayoutDashboard },
-    { path: '/app/thermodynamics', label: 'Consola de Despacho', icon: BarChart3 },
+    { path: '/app/aforo', label: 'Calculadora de Aforo', icon: Gauge },
+    { path: '/app/viajes', label: 'Viajes UAT', icon: Truck },
+    { path: '/app/estaciones', label: 'Estaciones y Flota', icon: Building2 },
     { path: '/app/gas-profiles', label: 'Fuentes de Gas', icon: Database },
     { path: '/app/storage-modules', label: 'Almacenamientos', icon: Box },
   ];
@@ -32,7 +46,7 @@ export default function SaaSLayout() {
               GNV Manager
             </span>
             <span className="inline-block max-md:hidden text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--color-canvas)] text-[var(--color-text-secondary)] border border-[var(--color-border)]">
-              beta 0.2
+              beta 0.3
             </span>
           </div>
         </Link>

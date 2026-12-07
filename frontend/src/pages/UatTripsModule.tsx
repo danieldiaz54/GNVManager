@@ -459,10 +459,10 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
 
   const headerTitle =
     activeTab === 'loading'
-      ? 'Cargue y Requinte'
+      ? 'Cargue'
       : activeTab === 'unloading'
-      ? 'Descargue en EDS'
-      : 'Viajes y Trazabilidad';
+      ? 'Descargue'
+      : 'Viajes';
 
   const HeaderIcon =
     activeTab === 'loading' ? Flame : activeTab === 'unloading' ? Droplets : Truck;

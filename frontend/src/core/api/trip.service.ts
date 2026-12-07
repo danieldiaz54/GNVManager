@@ -88,7 +88,7 @@ export interface UatTripDTO {
   tractorPlate?: string | null;
   driverName?: string | null;
   gasProfileId?: string | null;
-  status: 'ABIERTO' | 'CERRADO';
+  status: 'ABIERTO' | 'DESPACHADO' | 'CERRADO';
   totalMeteredVolumeSm3: number;
   totalCalculatedLoadedSm3: number;
   totalUnloadedUatSm3: number;
@@ -106,6 +106,7 @@ export interface UatTripDTO {
 
 export interface LoadingEventInput {
   eventType: 'CARGUE_INICIAL' | 'REQUINTE';
+  dispatchTrip?: boolean;
   eventDate?: string | null;
   initialPressureBar: number;
   finalPressureBar: number;

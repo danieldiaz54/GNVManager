@@ -12,6 +12,7 @@ const thermo = new CalculateThermodynamicTransferUseCase();
 
 const loadingEventInputSchema = z.object({
   eventType: z.enum(['CARGUE_INICIAL', 'REQUINTE']).default('CARGUE_INICIAL'),
+  dispatchTrip: z.boolean().default(false),
   eventDate: z.string().optional().nullable().transform((s) => (s ? new Date(s) : new Date())),
   initialPressureBar: z.number().nonnegative().max(260),
   finalPressureBar: z.number().nonnegative().max(260),
@@ -442,7 +443,7 @@ export const tripController = {
             gasProfileId,
             notes: parsed.notes ?? null,
             startedAt: parsed.startedAt,
-            status: 'ABIERTO',
+            status: parsed.initialLoading?.dispatchTrip ? 'DESPACHADO' : 'ABIERTO',
             totalMeteredVolumeSm3: meteredLoadedSm3,
             totalCalculatedLoadedSm3: calculatedLoadedSm3,
             loadingEvents: loadingData ? { create: [loadingData] } : undefined,
@@ -487,6 +488,13 @@ export const tripController = {
 
       if (!trip) {
         res.status(404).json({ success: false, error: 'Viaje no encontrado' });
+        return;
+      }
+      if (trip.status === 'DESPACHADO' || trip.status === 'CERRADO') {
+        res.status(400).json({
+          success: false,
+          error: 'Este viaje ya fue despachado o cerrado y no admite más requintes.',
+        });
         return;
       }
       if (!admin && trip.originStationId !== req.user?.stationId) {
@@ -561,7 +569,7 @@ export const tripController = {
           data: {
             totalMeteredVolumeSm3: newTotalMetered,
             totalCalculatedLoadedSm3: newTotalCalculated,
-            status: trip.status === 'CERRADO' ? 'CERRADO' : 'ABIERTO',
+            status: ev.dispatchTrip ? 'DESPACHADO' : 'ABIERTO',
           },
           include: {
             originStation: true,
@@ -714,7 +722,7 @@ export const tripController = {
             totalUnloadedUatSm3: newTotalUnloadedUat,
             totalUnloadedBanksSm3: newTotalUnloadedBanks,
             residualHeelSm3,
-            status: payload.isFinalStop ? 'CERRADO' : 'ABIERTO',
+            status: payload.isFinalStop ? 'CERRADO' : 'DESPACHADO',
             closedAt: payload.isFinalStop ? new Date() : null,
           },
           include: {

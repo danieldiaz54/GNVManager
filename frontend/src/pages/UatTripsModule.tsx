@@ -116,7 +116,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
     try {
       setLoading(true);
       const [trp, st, trl] = await Promise.all([
-        TripService.getTrips(),
+        TripService.getTrips(activeTab === 'unloading' ? { forUnloading: true } : undefined),
         StationService.getStations(),
         TrailerService.getTrailers(),
       ]);
@@ -142,7 +142,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
     } finally {
       setLoading(false);
     }
-  }, [isAdminOrSuper]);
+  }, [isAdminOrSuper, activeTab]);
 
   useEffect(() => {
     void loadData();

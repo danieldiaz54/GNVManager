@@ -212,10 +212,11 @@ async function computeUnloadingCalculations(
 export const tripController = {
   async getTrips(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
-      const { status, trailerId, originStationId } = req.query;
+      const { status, trailerId, originStationId, forUnloading } = req.query;
       const canViewAll = isAdminOrSuperRole(req.user?.role);
       const userStationId = req.user?.stationId ?? null;
       const userStationType = req.user?.stationType ?? null;
+      const isUnloadingMode = forUnloading === 'true';
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const where: Record<string, any> = {};
@@ -232,12 +233,12 @@ export const tripController = {
         }
         if (userStationType === 'MADRE') {
           where.originStationId = userStationId;
+        } else if (isUnloadingMode) {
+          // Selector de Descargue: viajes activos disponibles para recibir parada en EDS Hija
+          where.status = { in: ['ABIERTO', 'DESPACHADO'] };
         } else {
-          // Operador de Estación Hija: ve viajes activos (ABIERTO/DESPACHADO) o viajes donde su estación participó
-          where.OR = [
-            { status: { in: ['ABIERTO', 'DESPACHADO'] } },
-            { unloadingStops: { some: { stationId: userStationId } } },
-          ];
+          // Historial de Estación Hija: únicamente viajes en los que su estación participó
+          where.unloadingStops = { some: { stationId: userStationId } };
         }
       }
 

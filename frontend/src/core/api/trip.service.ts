@@ -174,7 +174,12 @@ export interface UnloadingPreviewResult {
 }
 
 export const TripService = {
-  async getTrips(filters?: { status?: string; trailerId?: string; originStationId?: string }): Promise<UatTripDTO[]> {
+  async getTrips(filters?: {
+    status?: string;
+    trailerId?: string;
+    originStationId?: string;
+    forUnloading?: boolean;
+  }): Promise<UatTripDTO[]> {
     const res = await axios.get<{ success: boolean; data: UatTripDTO[] }>(`${API_BASE_URL}/trips`, {
       params: filters,
     });

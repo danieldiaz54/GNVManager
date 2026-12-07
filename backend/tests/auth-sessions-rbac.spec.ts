@@ -465,4 +465,48 @@ describe('Fase 1.5 — Sesiones OWASP, Rotación de Refresh Tokens y RBAC Jerár
       ).status
     ).toBe(401);
   }, 30000);
+
+  it('restringe el historial de viajes (GET /trips) estrictamente según el rango y estación del usuario', async () => {
+    const trailer = await prisma.trailerUnit.findFirst();
+    if (!trailer) return;
+
+    const tempTrip = await prisma.uatTrip.create({
+      data: {
+        remisionNumber: `QA-SCOPE-${suffix}`,
+        originStationId: madreStationId,
+        trailerId: trailer.id,
+        status: 'ABIERTO',
+      },
+    });
+
+    try {
+      const hijaLogin = await loginAs(hijaUsername);
+      const hijaHeaders = { Authorization: `Bearer ${hijaLogin.body.token}` };
+
+      // 1. En Historial normal, OPERATOR HIJA NO ve viajes abiertos donde su estación no ha descargado
+      const historyRes = await fetch(`${baseUrl}/api/v1/trips`, { headers: hijaHeaders });
+      expect(historyRes.status).toBe(200);
+      const historyBody = (await historyRes.json()) as {
+        success: boolean;
+        data: Array<{ id: string; unloadingStops: Array<{ stationId: string }> }>;
+      };
+      expect(historyBody.data.some((t) => t.id === tempTrip.id)).toBe(false);
+      expect(
+        historyBody.data.every((t) => t.unloadingStops.some((s) => s.stationId === hijaStationId))
+      ).toBe(true);
+
+      // 2. En selector de Descargue (?forUnloading=true), sí ve el viaje activo para poder registrar su parada
+      const unloadingRes = await fetch(`${baseUrl}/api/v1/trips?forUnloading=true`, {
+        headers: hijaHeaders,
+      });
+      expect(unloadingRes.status).toBe(200);
+      const unloadingBody = (await unloadingRes.json()) as {
+        success: boolean;
+        data: Array<{ id: string }>;
+      };
+      expect(unloadingBody.data.some((t) => t.id === tempTrip.id)).toBe(true);
+    } finally {
+      await prisma.uatTrip.deleteMany({ where: { id: tempTrip.id } });
+    }
+  }, 25000);
 });

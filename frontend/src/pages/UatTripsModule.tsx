@@ -56,7 +56,8 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
     }
     setActiveTab(initialTab);
   }, [initialTab, canLoad, canUnload, navigate]);
-  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [dateFilter, setDateFilter] = useState<string>('');
+  const [originStationFilter, setOriginStationFilter] = useState<string>('');
 
   const [trips, setTrips] = useState<UatTripDTO[]>([]);
   const [stations, setStations] = useState<StationDTO[]>([]);
@@ -148,10 +149,37 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
     [trips]
   );
 
+  const originStationOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    stations
+      .filter((s) => s.stationType === 'MADRE')
+      .forEach((s) => map.set(s.id, s.name));
+    trips.forEach((t) => {
+      if (t.originStation?.id && t.originStation?.name) {
+        map.set(t.originStation.id, t.originStation.name);
+      }
+    });
+    return Array.from(map.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [stations, trips]);
+
   const filteredTrips = useMemo(() => {
-    if (statusFilter === 'ALL') return trips;
-    return trips.filter((t) => t.status === statusFilter);
-  }, [trips, statusFilter]);
+    return trips.filter((t) => {
+      if (originStationFilter && t.originStationId !== originStationFilter) {
+        return false;
+      }
+      if (dateFilter) {
+        const d = new Date(t.startedAt);
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        const localDateStr = `${yyyy}-${mm}-${dd}`;
+        if (localDateStr !== dateFilter) return false;
+      }
+      return true;
+    });
+  }, [trips, originStationFilter, dateFilter]);
 
   const initUnloadingForTripAndStation = useCallback(
     (tripId: string, stationId: string) => {
@@ -477,22 +505,34 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
       {/* TAB 1: LISTADO Y BALANCE */}
       {activeTab === 'list' && (
         <div className="space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex flex-wrap gap-1.5">
-              {['ALL', 'ABIERTO', 'CERRADO'].map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={`px-3 py-1.5 text-[11px] font-mono font-semibold rounded border cursor-pointer ${
-                    statusFilter === st
-                      ? 'bg-[var(--color-accent)] text-white border-[var(--color-accent)]'
-                      : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)]'
-                  }`}
-                >
-                  {st === 'ALL' ? 'Todos' : st}
-                </button>
-              ))}
+          <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-secondary)] mb-1.5">
+                Fecha
+              </label>
+              <input
+                type="date"
+                value={dateFilter}
+                onChange={(e) => setDateFilter(e.target.value)}
+                className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] text-[var(--color-text-primary)] rounded font-mono focus:outline-none focus:border-[var(--color-accent)]"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-secondary)] mb-1.5">
+                Estación de Origen
+              </label>
+              <select
+                value={originStationFilter}
+                onChange={(e) => setOriginStationFilter(e.target.value)}
+                className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] rounded focus:outline-none focus:border-[var(--color-accent)]"
+              >
+                <option value="" className="bg-white dark:bg-[#18181b]" />
+                {originStationOptions.map((st) => (
+                  <option key={st.id} value={st.id} className="bg-white dark:bg-[#18181b]">
+                    {st.name}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 

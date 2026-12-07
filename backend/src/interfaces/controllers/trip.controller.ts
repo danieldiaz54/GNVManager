@@ -120,7 +120,10 @@ async function computeUnloadingCalculations(
         unloadingStops: { orderBy: { stopOrder: 'asc' } },
       },
     }),
-    prisma.station.findUnique({ where: { id: payload.stationId } }),
+    prisma.station.findUnique({
+      where: { id: payload.stationId },
+      include: { motherStation: { select: { defaultGasProfileId: true } } },
+    }),
   ]);
 
   if (!trip) {
@@ -131,7 +134,10 @@ async function computeUnloadingCalculations(
   }
 
   const gasComposition = await resolveGasComposition(
-    trip.gasProfileId ?? station.defaultGasProfileId ?? trip.originStation.defaultGasProfileId
+    trip.gasProfileId ??
+      station.motherStation?.defaultGasProfileId ??
+      station.defaultGasProfileId ??
+      trip.originStation.defaultGasProfileId
   );
 
   // Cálculo cilindro por cilindro (llave por llave) para la UAT

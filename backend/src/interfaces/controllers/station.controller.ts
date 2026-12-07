@@ -16,6 +16,7 @@ const stationSchema = z.object({
   dispenserDensity: z.number().positive().max(1.5).default(0.703),
   tolerancePercent: z.number().positive().max(20).default(2.0),
   defaultGasProfileId: z.string().optional().nullable(),
+  motherStationId: z.string().optional().nullable(),
   active: z.boolean().optional().default(true),
 });
 
@@ -40,6 +41,9 @@ export const stationController = {
         where,
         orderBy: [{ stationType: 'desc' }, { name: 'asc' }],
         include: {
+          motherStation: {
+            select: { id: true, name: true, defaultGasProfileId: true },
+          },
           banks: { orderBy: { displayOrder: 'asc' } },
         },
       });
@@ -63,6 +67,9 @@ export const stationController = {
       const station = await prisma.station.findUnique({
         where: { id },
         include: {
+          motherStation: {
+            select: { id: true, name: true, defaultGasProfileId: true },
+          },
           banks: { orderBy: { displayOrder: 'asc' } },
           inventorySnapshots: {
             orderBy: { recordedAt: 'desc' },
@@ -89,9 +96,36 @@ export const stationController = {
         res.status(400).json({ success: false, error: 'Ya existe una estación con este nombre' });
         return;
       }
+
+      let motherStationId: string | null = null;
+      let defaultGasProfileId: string | null = data.defaultGasProfileId ?? null;
+
+      if (data.stationType === 'HIJA') {
+        if (data.motherStationId) {
+          const mother = await prisma.station.findUnique({ where: { id: data.motherStationId } });
+          if (!mother || mother.stationType !== 'MADRE') {
+            res.status(400).json({ success: false, error: 'La estación madre seleccionada no es válida' });
+            return;
+          }
+          motherStationId = mother.id;
+          defaultGasProfileId = mother.defaultGasProfileId ?? null;
+        } else {
+          defaultGasProfileId = null;
+        }
+      }
+
       const created = await prisma.station.create({
-        data,
-        include: { banks: { orderBy: { displayOrder: 'asc' } } },
+        data: {
+          ...data,
+          motherStationId,
+          defaultGasProfileId,
+        },
+        include: {
+          motherStation: {
+            select: { id: true, name: true, defaultGasProfileId: true },
+          },
+          banks: { orderBy: { displayOrder: 'asc' } },
+        },
       });
       res.status(201).json({ success: true, data: created });
     } catch (error) {
@@ -112,10 +146,52 @@ export const stationController = {
         res.status(404).json({ success: false, error: 'Estación no encontrada' });
         return;
       }
-      const updated = await prisma.station.update({
-        where: { id },
-        data,
-        include: { banks: { orderBy: { displayOrder: 'asc' } } },
+
+      let motherStationId: string | null = null;
+      let defaultGasProfileId: string | null = data.defaultGasProfileId ?? null;
+
+      if (data.stationType === 'HIJA') {
+        if (data.motherStationId) {
+          if (data.motherStationId === id) {
+            res.status(400).json({ success: false, error: 'Una estación no puede ser madre de sí misma' });
+            return;
+          }
+          const mother = await prisma.station.findUnique({ where: { id: data.motherStationId } });
+          if (!mother || mother.stationType !== 'MADRE') {
+            res.status(400).json({ success: false, error: 'La estación madre seleccionada no es válida' });
+            return;
+          }
+          motherStationId = mother.id;
+          defaultGasProfileId = mother.defaultGasProfileId ?? null;
+        } else {
+          defaultGasProfileId = null;
+        }
+      }
+
+      const updated = await prisma.$transaction(async (tx) => {
+        const st = await tx.station.update({
+          where: { id },
+          data: {
+            ...data,
+            motherStationId,
+            defaultGasProfileId,
+          },
+          include: {
+            motherStation: {
+              select: { id: true, name: true, defaultGasProfileId: true },
+            },
+            banks: { orderBy: { displayOrder: 'asc' } },
+          },
+        });
+
+        if (st.stationType === 'MADRE') {
+          await tx.station.updateMany({
+            where: { motherStationId: st.id },
+            data: { defaultGasProfileId: st.defaultGasProfileId },
+          });
+        }
+
+        return st;
       });
       res.status(200).json({ success: true, data: updated });
     } catch (error) {

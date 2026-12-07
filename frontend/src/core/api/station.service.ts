@@ -25,6 +25,12 @@ export interface StationDTO {
   dispenserDensity: number;
   tolerancePercent: number;
   defaultGasProfileId?: string | null;
+  motherStationId?: string | null;
+  motherStation?: {
+    id: string;
+    name: string;
+    defaultGasProfileId?: string | null;
+  } | null;
   active: boolean;
   createdAt: string;
   banks: StationStorageBankDTO[];
@@ -63,6 +69,7 @@ export interface StationUpsertInput {
   dispenserDensity: number;
   tolerancePercent: number;
   defaultGasProfileId?: string | null;
+  motherStationId?: string | null;
   active?: boolean;
 }
 

@@ -216,10 +216,17 @@ export class ThermodynamicController {
 
       const effectiveStationId = !admin ? req.user?.stationId ?? null : payload.stationId ?? null;
       const station = effectiveStationId
-        ? await prisma.station.findUnique({ where: { id: effectiveStationId } })
+        ? await prisma.station.findUnique({
+            where: { id: effectiveStationId },
+            include: { motherStation: { select: { defaultGasProfileId: true } } },
+          })
         : null;
 
-      const gasProfileId = payload.gasProfileId ?? station?.defaultGasProfileId ?? null;
+      const gasProfileId =
+        payload.gasProfileId ??
+        station?.motherStation?.defaultGasProfileId ??
+        station?.defaultGasProfileId ??
+        null;
       const composition = await resolveGasComposition(gasProfileId);
       const atmosphericPressureBar =
         payload.atmosphericPressureBar ??

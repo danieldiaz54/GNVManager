@@ -53,6 +53,7 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
     dispenserDensity: '',
     tolerancePercent: '',
     defaultGasProfileId: '',
+    motherStationId: '',
   });
 
   // Bank inline form per station
@@ -117,6 +118,7 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
       dispenserDensity: '',
       tolerancePercent: '',
       defaultGasProfileId: '',
+      motherStationId: '',
     });
     setShowStationForm(true);
   };
@@ -133,6 +135,7 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
       dispenserDensity: String(st.dispenserDensity),
       tolerancePercent: String(st.tolerancePercent),
       defaultGasProfileId: st.defaultGasProfileId ?? '',
+      motherStationId: st.motherStationId ?? '',
     });
     setShowStationForm(true);
   };
@@ -152,7 +155,10 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
       defaultTempC: parseFloat(stationForm.defaultTempC) || 30,
       dispenserDensity: parseFloat(stationForm.dispenserDensity) || 0.703,
       tolerancePercent: parseFloat(stationForm.tolerancePercent) || 2,
-      defaultGasProfileId: stationForm.defaultGasProfileId || null,
+      defaultGasProfileId:
+        stationForm.stationType === 'MADRE' ? stationForm.defaultGasProfileId || null : null,
+      motherStationId:
+        stationForm.stationType === 'HIJA' ? stationForm.motherStationId || null : null,
     };
 
     try {
@@ -551,25 +557,51 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
                     className="w-full h-9 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded font-mono text-[var(--color-text-primary)] tabular-nums"
                   />
                 </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-[11px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
-                    Fuente de Gas por Defecto
-                  </label>
-                  <select
-                    value={stationForm.defaultGasProfileId}
-                    onChange={(e) =>
-                      setStationForm((p) => ({ ...p, defaultGasProfileId: e.target.value }))
-                    }
-                    className="w-full h-9 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded text-[var(--color-text-primary)]"
-                  >
-                    <option value="" className="bg-white dark:bg-[#18181b]" />
-                    {gasProfiles.map((g) => (
-                      <option key={g.id} value={g.id} className="bg-white dark:bg-[#18181b]">
-                        {g.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {stationForm.stationType === 'MADRE' && (
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
+                      Fuente de Gas
+                    </label>
+                    <select
+                      value={stationForm.defaultGasProfileId}
+                      onChange={(e) =>
+                        setStationForm((p) => ({ ...p, defaultGasProfileId: e.target.value }))
+                      }
+                      className="w-full h-9 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded text-[var(--color-text-primary)]"
+                    >
+                      <option value="" className="bg-white dark:bg-[#18181b]" />
+                      {gasProfiles.map((g) => (
+                        <option key={g.id} value={g.id} className="bg-white dark:bg-[#18181b]">
+                          {g.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {stationForm.stationType === 'HIJA' && (
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
+                      Estación Madre (hereda su fuente de gas)
+                    </label>
+                    <select
+                      value={stationForm.motherStationId}
+                      onChange={(e) =>
+                        setStationForm((p) => ({ ...p, motherStationId: e.target.value }))
+                      }
+                      className="w-full h-9 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded text-[var(--color-text-primary)]"
+                    >
+                      <option value="" className="bg-white dark:bg-[#18181b]" />
+                      {stations
+                        .filter((s) => s.stationType === 'MADRE' && s.id !== editingStationId)
+                        .map((m) => (
+                          <option key={m.id} value={m.id} className="bg-white dark:bg-[#18181b]">
+                            {m.name}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-3 border-t border-[var(--color-border)]">
@@ -613,6 +645,7 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
                     )}
                     <span className="text-xs text-[var(--color-text-secondary)]">
                       · {st.city} · P.atm {st.atmosphericPressureBar} bar · Tolerancia {st.tolerancePercent}%
+                      {st.stationType === 'HIJA' && st.motherStation ? ` · Madre: ${st.motherStation.name}` : ''}
                     </span>
                   </div>
 

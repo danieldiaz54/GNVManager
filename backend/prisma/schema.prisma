@@ -172,9 +172,12 @@ model Station {
   dispenserDensity       Float    @default(0.703)
   tolerancePercent       Float    @default(2.0)
   defaultGasProfileId    String?
+  motherStationId        String?
   active                 Boolean  @default(true)
   createdAt              DateTime @default(now())
 
+  motherStation      Station?                    @relation("MotherDaughterStations", fields: [motherStationId], references: [id])
+  daughterStations   Station[]                   @relation("MotherDaughterStations")
   banks              StationStorageBank[]
   users              User[]
   originTrips        UatTrip[]                   @relation("TripOriginStation")

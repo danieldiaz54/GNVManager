@@ -317,20 +317,13 @@ export default function AforoCalculatorModule() {
         <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg overflow-hidden">
           <div className="px-5 py-3 bg-[var(--color-canvas)] border-b border-[var(--color-border)] flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-primary)]">
-              Lectura de Manómetros por Batería
-            </span>
-            <span className="text-xs font-mono text-[var(--color-text-secondary)] tabular-nums">
-              {selectedStation.banks.length} módulos · Capacidad total{' '}
-              {selectedStation.banks
-                .reduce((acc, b) => acc + b.totalCapacityLiters, 0)
-                .toLocaleString()}{' '}
-              L
+              Lectura de Manómetros
             </span>
           </div>
 
           {selectedStation.banks.length === 0 ? (
             <div className="p-8 text-center text-xs text-[var(--color-text-secondary)]">
-              Esta estación no tiene módulos registrados. Configúralos en Estaciones y Flota.
+              Esta estación no tiene módulos registrados. Configúralos en Estaciones.
             </div>
           ) : (
             <div className="overflow-x-auto w-full">
@@ -338,11 +331,11 @@ export default function AforoCalculatorModule() {
                 <thead>
                   <tr className="bg-[var(--color-canvas)] border-b border-[var(--color-border)] text-[10px] font-mono uppercase tracking-wider text-[var(--color-text-secondary)]">
                     <th className="py-2.5 px-4 font-bold w-14">Orden</th>
-                    <th className="py-2.5 px-4 font-bold">Módulo / Batería</th>
+                    <th className="py-2.5 px-4 font-bold">Módulo</th>
                     <th className="py-2.5 px-4 font-bold text-right">Configuración Física</th>
-                    <th className="py-2.5 px-4 font-bold w-44">Presión Manómetro (bar)</th>
-                    <th className="py-2.5 px-4 font-bold text-right">Volumen Est. (m³)</th>
-                    <th className="py-2.5 px-4 font-bold text-right">Masa Est. (kg)</th>
+                    <th className="py-2.5 px-4 font-bold w-44">Presión</th>
+                    <th className="py-2.5 px-4 font-bold text-right">Volumen (m³)</th>
+                    <th className="py-2.5 px-4 font-bold text-right">Masa (kg)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--color-border)]">
@@ -364,7 +357,7 @@ export default function AforoCalculatorModule() {
                             <input
                               type="text"
                               inputMode="decimal"
-                              value={bankPressures[bank.id] ?? '0'}
+                              value={bankPressures[bank.id] ?? ''}
                               onFocus={(e) => e.target.select()}
                               onChange={(e) => {
                                 const val = sanitizeDecimalInput(e.target.value);
@@ -435,7 +428,7 @@ export default function AforoCalculatorModule() {
                 className="flex items-center justify-center gap-1.5 px-5 py-2.5 min-h-[40px] text-xs font-semibold bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] disabled:opacity-50 disabled:cursor-not-allowed rounded cursor-pointer w-full lg:w-auto"
               >
                 <Check className="w-4 h-4" />
-                {saving ? 'Guardando corte...' : 'Guardar Corte de Manómetros'}
+                {saving ? 'Guardando...' : 'Guardar'}
               </button>
             </div>
           )}
@@ -448,7 +441,7 @@ export default function AforoCalculatorModule() {
           <div className="px-5 py-3 bg-[var(--color-canvas)] border-b border-[var(--color-border)] flex items-center gap-2">
             <Clock className="w-4 h-4 text-[var(--color-accent)]" />
             <span className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-primary)]">
-              Últimos Cortes de Manómetros
+              Últimos Cortes
             </span>
           </div>
 

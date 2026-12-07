@@ -5,7 +5,6 @@ import {
   Check,
   X,
   AlertCircle,
-  ArrowRight,
   Eye,
   Trash2,
   Droplets,
@@ -102,12 +101,6 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
   const [observations, setObservations] = useState('');
   const [cylinderRows, setCylinderRows] = useState<CylinderFormRow[]>([]);
   const [bankRows, setBankRows] = useState<BankFormRow[]>([]);
-
-  // Quick range applier for valve groups
-  const [rangeFrom, setRangeFrom] = useState('');
-  const [rangeTo, setRangeTo] = useState('');
-  const [rangePi, setRangePi] = useState('');
-  const [rangePf, setRangePf] = useState('');
 
   const loadData = useCallback(async () => {
     try {
@@ -207,8 +200,6 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
           };
         });
         setCylinderRows(nextRows);
-        setRangeFrom('');
-        setRangeTo('');
       }
 
       if (station) {
@@ -339,21 +330,6 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const applyRange = () => {
-    const from = parseInt(rangeFrom, 10) || 1;
-    const to = parseInt(rangeTo, 10) || cylinderRows.length;
-    setCylinderRows((prev) =>
-      prev.map((row) => {
-        if (row.cylinderNumber < from || row.cylinderNumber > to) return row;
-        return {
-          ...row,
-          pi: rangePi.trim() !== '' ? rangePi : row.pi,
-          pf: rangePf.trim() !== '' ? rangePf : row.pf,
-        };
-      })
-    );
   };
 
   const handleSaveUnloading = async () => {
@@ -1211,64 +1187,11 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
 
           {/* Captura Cilindro por Cilindro de la UAT */}
           <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg overflow-hidden">
-            <div className="px-5 py-3 bg-[var(--color-canvas)] border-b border-[var(--color-border)] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <Droplets className="w-4 h-4 text-[var(--color-accent)]" />
-                <span className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-primary)]">
-                  Presiones de la UAT
-                </span>
-              </div>
-
-              {/* Aplicador rápido por rango de llaves */}
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="text-[11px] font-semibold text-[var(--color-text-secondary)]">
-                  Aplicar rango:
-                </span>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={rangeFrom}
-                  onFocus={(e) => e.target.select()}
-                  onChange={(e) => setRangeFrom(sanitizeDecimalInput(e.target.value))}
-                  className="w-12 h-8 px-2 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded font-mono text-center"
-                  title="Desde cilindro"
-                />
-                <ArrowRight className="w-3 h-3 text-[var(--color-text-secondary)]" />
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={rangeTo}
-                  onFocus={(e) => e.target.select()}
-                  onChange={(e) => setRangeTo(sanitizeDecimalInput(e.target.value))}
-                  className="w-12 h-8 px-2 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded font-mono text-center"
-                  title="Hasta cilindro"
-                />
-                <span className="text-[11px] font-mono text-[var(--color-text-secondary)]">Pi</span>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={rangePi}
-                  onFocus={(e) => e.target.select()}
-                  onChange={(e) => setRangePi(sanitizeDecimalInput(e.target.value))}
-                  className="w-16 h-8 px-2 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded font-mono"
-                />
-                <span className="text-[11px] font-mono text-[var(--color-text-secondary)]">Pf</span>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={rangePf}
-                  onFocus={(e) => e.target.select()}
-                  onChange={(e) => setRangePf(sanitizeDecimalInput(e.target.value))}
-                  className="w-16 h-8 px-2 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded font-mono"
-                />
-                <button
-                  type="button"
-                  onClick={applyRange}
-                  className="h-8 px-3 text-xs font-semibold bg-[var(--color-accent)] text-white rounded cursor-pointer"
-                >
-                  Aplicar
-                </button>
-              </div>
+            <div className="px-5 py-3 bg-[var(--color-canvas)] border-b border-[var(--color-border)] flex items-center gap-2">
+              <Droplets className="w-4 h-4 text-[var(--color-accent)]" />
+              <span className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-primary)]">
+                Presiones de la UAT
+              </span>
             </div>
 
             <div className="overflow-x-auto w-full">

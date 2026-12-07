@@ -254,7 +254,7 @@ export default function UsersModule() {
                   <option value="" className="bg-white dark:bg-[#18181b]" />
                   {stations.map((st) => (
                     <option key={st.id} value={st.id} className="bg-white dark:bg-[#18181b]">
-                      {st.name} ({st.stationType})
+                      {st.name}
                     </option>
                   ))}
                 </select>

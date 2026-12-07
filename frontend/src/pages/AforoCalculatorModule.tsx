@@ -281,7 +281,7 @@ export default function AforoCalculatorModule() {
             {isAdmin && <option value="" className="bg-white dark:bg-[#18181b]" />}
             {stations.map((st) => (
               <option key={st.id} value={st.id} className="bg-white dark:bg-[#18181b]">
-                {st.name} ({st.city} — {st.stationType})
+                {st.name}
               </option>
             ))}
           </select>

@@ -879,7 +879,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                   {isAdmin && <option value="" className="bg-white dark:bg-[#18181b]" />}
                   {stations.map((s) => (
                     <option key={s.id} value={s.id} className="bg-white dark:bg-[#18181b]">
-                      {s.name} ({s.stationType})
+                      {s.name}
                     </option>
                   ))}
                 </select>
@@ -1165,7 +1165,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                   {isAdmin && <option value="" className="bg-white dark:bg-[#18181b]" />}
                   {stations.map((s) => (
                     <option key={s.id} value={s.id} className="bg-white dark:bg-[#18181b]">
-                      {s.name} ({s.city})
+                      {s.name}
                     </option>
                   ))}
                 </select>

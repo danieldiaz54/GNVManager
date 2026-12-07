@@ -23,7 +23,7 @@ El agente principal **NO** realiza cambios monolíticos sin planificar ni asume 
 1. **Analizar y Descomponer**: Interpretar los requerimientos del usuario y dividirlos en fases de dominio (Dominio, Persistencia, API/Integración, UI/UX, QA, Seguridad).
 2. **Gobernar el Flujo (SDD)**: Garantizar que ninguna implementación ocurra sin su especificación técnica correspondiente (`.spec.md`) y que toda rama se desprenda de `dev`.
 3. **Instanciar y Delegar**: Registrar e invocar a los subagentes correspondientes utilizando `define_subagent` e `invoke_subagent` con sus roles y directivas específicas.
-4. **Verificar y Consolidar**: Asegurar que el `qa-verifier` audite las pruebas y el `security-auditor` certifique las políticas de seguridad antes de dar una tarea por completada.
+4. **Verificar y Consolidar**: Asegurar que el `qa-verifier` audite las pruebas, el `security-auditor` certifique las políticas de seguridad y el `performance-auditor` valide la eficiencia algorítmica, escalabilidad y UX antes de dar una tarea por completada.
 
 ---
 
@@ -95,6 +95,15 @@ Cada subagente tiene un alcance estricto y un conjunto de reglas inquebrantables
   - Bloquear cualquier commit o herramienta que exponga secrets o ejecute comandos destructivos.
   - Asegurar que todo endpoint de dominio expuesto esté protegido en su integración y autenticado con JWT/RBAC.
 
+### ⚡ 8. `performance-auditor` (Auditor de Rendimiento, Escalabilidad y Eficiencia UX)
+- **Alcance**: Revisión transversal de `backend/src/`, `backend/prisma/schema.prisma`, `frontend/src/`, `frontend/vite.config.ts` y `.agents/rules/performance-scalability.md`.
+- **Responsabilidad**: Garantizar escalabilidad horizontal y vertical, eficiencia algorítmica, carga bajo demanda sin datos innecesarios, mínima cantidad de clics en flujos operativos y feedback visual consistente con spinners.
+- **Reglas Críticas**:
+  - **Escalabilidad Horizontal y Pool-Safe**: Exigir un único `PrismaClient` compartido (`prismaClient.ts`) y evitar estado crítico exclusivo en RAM que impida réplicas horizontales.
+  - **Escalabilidad Vertical y Complejidad**: Rechazar consultas `N+1`, cruces `O(n²)` y tablas transaccionales sin `@@index`; exigir `select` acotados, `take` en históricos y `Promise.all`.
+  - **Cero Cargas Innecesarias**: Imponer code-splitting (`React.lazy` + chunks en Vite), endpoints ligeros de resumen (`?summary=true`) con detalle bajo demanda (`GET /:id`), caché cliente con invalidación y `AbortController` en cálculos en vivo.
+  - **Mínima Fricción (Clics) y Spinners**: Validar flujos con la menor cantidad de clics posible (selectores directos, auto-asignación de estación única) y uso obligatorio de `LoadingState` / `Spinner` en toda carga o acción asíncrona.
+
 ---
 
 ## 3. Protocolo de Ejecución del Orquestador
@@ -112,9 +121,12 @@ flowchart TD
     Integration --> UI["Subagente: designer"]
     Integration --> QA["Subagente: qa-verifier"]
     Integration --> Sec["Subagente: security-auditor"]
+    Integration --> Perf["Subagente: performance-auditor"]
     UI --> QA
+    UI --> Perf
     Sec --> Review["Lead Orchestrator valida pruebas y entrega al usuario"]
     QA --> Review
+    Perf --> Review
 ```
 
 1. **Definición**: El orquestador registra o prepara los subagentes con sus system prompts especializados.
@@ -140,4 +152,4 @@ Para garantizar un ecosistema de agentes saludable, proactivo y escalable:
 
 Se implementa una arquitectura reactiva impulsada por eventos usando `.agents/hooks.json`:
 - **Safety Gate (`PreToolUse`)**: Intercepta comandos potencialmente destructivos (`DROP DATABASE`, `TRUNCATE`, `rm -rf /`) antes de que `run_command` se ejecute, protegiendo las bases de datos y el sistema de archivos de ejecuciones erróneas accidentales.
-- **Reglas Contextuales Dinámicas**: Progressive disclosure de directivas de calidad y diseño (`.agents/rules/ui-design-system.md`, `.agents/rules/ui-strict-types.md` y `.agents/rules/domain-purity.md`) para mantener altos estándares de tipado, UX y separación de capas sin saturar la ventana de contexto.
+- **Reglas Contextuales Dinámicas**: Progressive disclosure de directivas de calidad, rendimiento y diseño (`.agents/rules/ui-design-system.md`, `.agents/rules/ui-strict-types.md`, `.agents/rules/domain-purity.md` y `.agents/rules/performance-scalability.md`) para mantener altos estándares de tipado, escalabilidad, UX y separación de capas sin saturar la ventana de contexto.

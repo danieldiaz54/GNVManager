@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   Building2,
   Truck,
@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import {
   StationDTO,
+  StationSummaryDTO,
   StationStorageBankDTO,
   StationService,
   StationUpsertInput,
@@ -21,7 +22,7 @@ import { GasProfileDTO, thermodynamicsService } from '../core/api/thermodynamic.
 import { StorageModuleDTO, StorageService } from '../core/api/storage.service';
 import { sanitizeDecimalInput } from '../core/utils/inputSanitizers';
 import { useAuth } from '../context/AuthContext';
-import { LoadingState } from '../components/LoadingState';
+import { LoadingState, Spinner } from '../components/LoadingState';
 
 type ActiveTab = 'stations' | 'trailers';
 
@@ -36,11 +37,19 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
   useEffect(() => {
     if (mode) setActiveTab(mode);
   }, [mode]);
-  const [stations, setStations] = useState<StationDTO[]>([]);
+
+  const [stationSummaries, setStationSummaries] = useState<StationSummaryDTO[]>([]);
+  const [selectedStationId, setSelectedStationId] = useState('');
+  const [selectedStation, setSelectedStation] = useState<StationDTO | null>(null);
+  const [loadingStationDetail, setLoadingStationDetail] = useState(false);
+
   const [trailers, setTrailers] = useState<TrailerUnitDTO[]>([]);
   const [gasProfiles, setGasProfiles] = useState<GasProfileDTO[]>([]);
   const [storageCatalog, setStorageCatalog] = useState<StorageModuleDTO[]>([]);
   const [loading, setLoading] = useState(true);
+  const [savingStation, setSavingStation] = useState(false);
+  const [savingBank, setSavingBank] = useState(false);
+  const [savingTrailer, setSavingTrailer] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Station form
@@ -83,31 +92,66 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
     workingPressureBar: '',
   });
 
-  const loadAll = async () => {
+  const loadStationDetail = useCallback(async (stationId: string, forceRefresh = false) => {
+    if (!stationId) {
+      setSelectedStation(null);
+      return;
+    }
     try {
-      setLoading(true);
-      const [st, tr, gp, sm] = await Promise.all([
-        StationService.getStations(),
-        TrailerService.getTrailers(),
-        canManageStationsAndFleet ? thermodynamicsService.getGasProfiles() : Promise.resolve([]),
-        canManageStationsAndFleet ? StorageService.getModules() : Promise.resolve([]),
-      ]);
-      setStations(st);
-      setTrailers(tr);
-      setGasProfiles(gp);
-      setStorageCatalog(sm);
+      setLoadingStationDetail(true);
+      const detail = await StationService.getStationById(stationId, forceRefresh);
+      setSelectedStation(detail);
       setError(null);
     } catch (err) {
       console.error(err);
-      setError('Error cargando el catálogo de estaciones y flota');
+      setSelectedStation(null);
+      setError('Error cargando el detalle de la estación');
     } finally {
-      setLoading(false);
+      setLoadingStationDetail(false);
     }
-  };
+  }, []);
+
+  const loadAll = useCallback(
+    async (forceRefresh = false) => {
+      try {
+        setLoading(true);
+        if (activeTab === 'stations') {
+          const [st, gp] = await Promise.all([
+            StationService.getStationsSummary(forceRefresh),
+            canManageStationsAndFleet ? thermodynamicsService.getGasProfiles(forceRefresh) : Promise.resolve([]),
+          ]);
+          setStationSummaries(st);
+          setGasProfiles(gp);
+        } else {
+          const [tr, sm] = await Promise.all([
+            TrailerService.getTrailers(forceRefresh),
+            canManageStationsAndFleet ? StorageService.getModules(forceRefresh) : Promise.resolve([]),
+          ]);
+          setTrailers(tr);
+          setStorageCatalog(sm);
+        }
+        setError(null);
+      } catch (err) {
+        console.error(err);
+        setError('Error cargando el catálogo operativo');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [activeTab, canManageStationsAndFleet]
+  );
 
   useEffect(() => {
     void loadAll();
-  }, [canManageStationsAndFleet]);
+  }, [loadAll]);
+
+  useEffect(() => {
+    if (activeTab === 'stations' && selectedStationId) {
+      void loadStationDetail(selectedStationId);
+    } else if (!selectedStationId) {
+      setSelectedStation(null);
+    }
+  }, [activeTab, selectedStationId, loadStationDetail]);
 
   const openNewStation = () => {
     setEditingStationId(null);
@@ -165,17 +209,26 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
     };
 
     try {
+      setSavingStation(true);
       setError(null);
+      let targetId = editingStationId;
       if (editingStationId) {
         await StationService.updateStation(editingStationId, payload);
       } else {
-        await StationService.createStation(payload);
+        const created = await StationService.createStation(payload);
+        targetId = created.id;
       }
       setShowStationForm(false);
-      await loadAll();
+      await loadAll(true);
+      if (targetId) {
+        setSelectedStationId(targetId);
+        await loadStationDetail(targetId, true);
+      }
     } catch (err: unknown) {
       const apiErr = err as { response?: { data?: { error?: string } } };
       setError(apiErr.response?.data?.error || 'Error guardando estación');
+    } finally {
+      setSavingStation(false);
     }
   };
 
@@ -183,7 +236,11 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
     if (!window.confirm(`¿Eliminar la estación "${name}" y sus baterías asociadas?`)) return;
     try {
       await StationService.deleteStation(id);
-      await loadAll();
+      if (selectedStationId === id) {
+        setSelectedStationId('');
+        setSelectedStation(null);
+      }
+      await loadAll(true);
     } catch {
       setError('No se pudo eliminar la estación. Verifica que no tenga viajes asociados.');
     }
@@ -221,6 +278,7 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
     const cylinderCapacityLiters = parseFloat(bankForm.cylinderCapacityLiters) || 150;
 
     try {
+      setSavingBank(true);
       setError(null);
       const payload = {
         label: bankForm.label.trim(),
@@ -235,12 +293,15 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
       } else {
         await StationService.createBank(bankTargetStationId, payload);
       }
+      const refreshedId = bankTargetStationId;
       setBankTargetStationId(null);
       setEditingBankId(null);
-      await loadAll();
+      await loadStationDetail(refreshedId, true);
     } catch (err: unknown) {
       const apiErr = err as { response?: { data?: { error?: string } } };
       setError(apiErr.response?.data?.error || 'Error guardando batería');
+    } finally {
+      setSavingBank(false);
     }
   };
 
@@ -248,7 +309,7 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
     if (!window.confirm('¿Eliminar esta batería de la estación?')) return;
     try {
       await StationService.deleteBank(stationId, bankId);
-      await loadAll();
+      await loadStationDetail(stationId, true);
     } catch {
       setError('No se pudo eliminar la batería');
     }
@@ -316,6 +377,7 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
     };
 
     try {
+      setSavingTrailer(true);
       setError(null);
       if (editingTrailerId) {
         await TrailerService.updateTrailer(editingTrailerId, payload);
@@ -323,10 +385,12 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
         await TrailerService.createTrailer(payload);
       }
       setShowTrailerForm(false);
-      await loadAll();
+      await loadAll(true);
     } catch (err: unknown) {
       const apiErr = err as { response?: { data?: { error?: string } } };
       setError(apiErr.response?.data?.error || 'Error guardando tráiler');
+    } finally {
+      setSavingTrailer(false);
     }
   };
 
@@ -334,7 +398,7 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
     if (!window.confirm(`¿Eliminar el tráiler "${plate}"?`)) return;
     try {
       await TrailerService.deleteTrailer(id);
-      await loadAll();
+      await loadAll(true);
     } catch {
       setError('No se pudo eliminar el tráiler porque tiene viajes registrados.');
     }
@@ -360,7 +424,7 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
                 : 'Estaciones y Flota UAT'}
             </h1>
             <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--color-canvas)] border border-[var(--color-border)] text-[var(--color-text-secondary)] font-bold">
-              {activeTab === 'stations' ? stations.length : trailers.length}
+              {activeTab === 'stations' ? stationSummaries.length : trailers.length}
             </span>
           </div>
         </div>
@@ -377,7 +441,7 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
               }`}
             >
               <Building2 className="w-4 h-4" />
-              Estaciones ({stations.length})
+              Estaciones ({stationSummaries.length})
             </button>
             <button
               type="button"
@@ -406,18 +470,40 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
         <LoadingState variant="panel" label="Cargando configuración operativa..." />
       ) : activeTab === 'stations' ? (
         <div className="space-y-5">
-          {canManageStationsAndFleet && (
-            <div className="flex justify-end">
+          <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg p-4 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div className="w-full sm:max-w-sm">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-secondary)] mb-1.5">
+                Estación
+              </label>
+              <select
+                value={selectedStationId}
+                onChange={(e) => {
+                  setSelectedStationId(e.target.value);
+                  setBankTargetStationId(null);
+                  setEditingBankId(null);
+                }}
+                className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] rounded focus:outline-none focus:border-[var(--color-accent)]"
+              >
+                <option value="" className="bg-white dark:bg-[#18181b]" />
+                {stationSummaries.map((st) => (
+                  <option key={st.id} value={st.id} className="bg-white dark:bg-[#18181b]">
+                    {st.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {canManageStationsAndFleet && (
               <button
                 type="button"
                 onClick={openNewStation}
-                className="flex items-center justify-center gap-1.5 px-4 py-2 min-h-[40px] text-xs font-semibold bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] rounded-md cursor-pointer w-full sm:w-auto"
+                className="flex items-center justify-center gap-1.5 px-4 py-2 min-h-[40px] text-xs font-semibold bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] rounded-md cursor-pointer w-full sm:w-auto shrink-0"
               >
                 <Plus className="w-4 h-4" />
                 Nueva Estación
               </button>
-            </div>
-          )}
+            )}
+          </div>
 
           {canManageStationsAndFleet && showStationForm && (
             <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg p-5 space-y-4">
@@ -595,7 +681,7 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
                       className="w-full h-9 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded text-[var(--color-text-primary)]"
                     >
                       <option value="" className="bg-white dark:bg-[#18181b]" />
-                      {stations
+                      {stationSummaries
                         .filter((s) => s.stationType === 'MADRE' && s.id !== editingStationId)
                         .map((m) => (
                           <option key={m.id} value={m.id} className="bg-white dark:bg-[#18181b]">
@@ -617,157 +703,218 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
                 </button>
                 <button
                   type="button"
+                  disabled={savingStation}
                   onClick={() => void saveStation()}
-                  className="flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[var(--color-accent)] text-white rounded cursor-pointer w-full sm:w-auto"
+                  className="flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[var(--color-accent)] text-white rounded cursor-pointer w-full sm:w-auto disabled:opacity-50"
                 >
-                  <Check className="w-4 h-4" />
-                  Guardar Estación
+                  {savingStation ? <Spinner size="sm" /> : <Check className="w-4 h-4" />}
+                  {savingStation ? 'Guardando...' : 'Guardar Estación'}
                 </button>
               </div>
             </div>
           )}
 
-          <div className="space-y-4">
-            {stations.map((st) => (
-              <div
-                key={st.id}
-                className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg overflow-hidden"
-              >
-                <div className="px-5 py-3.5 bg-[var(--color-canvas)] border-b border-[var(--color-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold text-[var(--color-text-primary)]">
-                      {st.name}
+          {!selectedStationId ? (
+            !showStationForm && (
+              <div className="py-12 px-4 text-center text-xs font-mono text-[var(--color-text-secondary)] border border-dashed border-[var(--color-border)] rounded-lg bg-[var(--color-surface)]">
+                Selecciona una estación para consultar sus parámetros y baterías.
+              </div>
+            )
+          ) : loadingStationDetail ? (
+            <LoadingState variant="panel" label="Cargando información de la estación..." />
+          ) : selectedStation ? (
+            <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg overflow-hidden">
+              <div className="px-5 py-3.5 bg-[var(--color-canvas)] border-b border-[var(--color-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-semibold text-[var(--color-text-primary)]">
+                    {selectedStation.name}
+                  </span>
+                  <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-[var(--color-accent-subtle)] text-[var(--color-accent)] border border-[var(--color-accent-border)]">
+                    {selectedStation.stationType}
+                  </span>
+                  {selectedStation.ceco && (
+                    <span className="text-[11px] font-mono text-[var(--color-text-secondary)]">
+                      CECO {selectedStation.ceco}
                     </span>
-                    <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-[var(--color-accent-subtle)] text-[var(--color-accent)] border border-[var(--color-accent-border)]">
-                      {st.stationType}
-                    </span>
-                    {st.ceco && (
-                      <span className="text-[11px] font-mono text-[var(--color-text-secondary)]">
-                        CECO {st.ceco}
-                      </span>
-                    )}
-                    <span className="text-xs text-[var(--color-text-secondary)]">
-                      · {st.city} · P.atm {st.atmosphericPressureBar} bar · Tolerancia {st.tolerancePercent}%
-                      {st.stationType === 'HIJA' && st.motherStation ? ` · Madre: ${st.motherStation.name}` : ''}
-                    </span>
-                  </div>
-
-                  {canManageStationsAndFleet && (
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => openBankForm(st.id)}
-                        className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-accent)] hover:bg-[var(--color-surface-hover)] rounded cursor-pointer"
-                      >
-                        <Layers className="w-3.5 h-3.5" />
-                        Agregar Batería
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openEditStation(st)}
-                        className="p-1.5 rounded text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
-                        title="Editar Estación"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void deleteStation(st.id, st.name)}
-                        className="p-1.5 rounded text-[var(--color-alert-red-text)] hover:bg-[var(--color-alert-red-bg)] cursor-pointer"
-                        title="Eliminar Estación"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
                   )}
                 </div>
 
-                {canManageStationsAndFleet && bankTargetStationId === st.id && (
-                  <div className="p-4 bg-[var(--color-canvas)] border-b border-[var(--color-border)] grid grid-cols-1 sm:grid-cols-6 gap-3 items-end">
-                    <div className="sm:col-span-2">
-                      <label className="block text-[10px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
-                        Nombre de Batería / Módulo
-                      </label>
-                      <input
-                        type="text"
-                        value={bankForm.label}
-                        onChange={(e) => setBankForm((p) => ({ ...p, label: e.target.value }))}
-                        className="w-full h-9 px-2.5 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded text-[var(--color-text-primary)]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
-                        Orden Físico
-                      </label>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={bankForm.displayOrder}
-                        onFocus={(e) => e.target.select()}
-                        onChange={(e) =>
-                          setBankForm((p) => ({
-                            ...p,
-                            displayOrder: sanitizeDecimalInput(e.target.value),
-                          }))
-                        }
-                        className="w-full h-9 px-2.5 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded font-mono"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
-                        Cilindros
-                      </label>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={bankForm.cylinderCount}
-                        onFocus={(e) => e.target.select()}
-                        onChange={(e) =>
-                          setBankForm((p) => ({
-                            ...p,
-                            cylinderCount: sanitizeDecimalInput(e.target.value),
-                          }))
-                        }
-                        className="w-full h-9 px-2.5 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded font-mono"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
-                        Litros / Cilindro
-                      </label>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={bankForm.cylinderCapacityLiters}
-                        onFocus={(e) => e.target.select()}
-                        onChange={(e) =>
-                          setBankForm((p) => ({
-                            ...p,
-                            cylinderCapacityLiters: sanitizeDecimalInput(e.target.value),
-                          }))
-                        }
-                        className="w-full h-9 px-2.5 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded font-mono"
-                      />
-                    </div>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void saveBank()}
-                        className="flex-1 h-9 px-3 text-xs font-semibold bg-[var(--color-accent)] text-white rounded cursor-pointer"
-                      >
-                        Guardar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setBankTargetStationId(null)}
-                        className="h-9 px-2.5 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded cursor-pointer"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
+                {canManageStationsAndFleet && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openBankForm(selectedStation.id)}
+                      className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-accent)] hover:bg-[var(--color-surface-hover)] rounded cursor-pointer"
+                    >
+                      <Layers className="w-3.5 h-3.5" />
+                      Agregar Batería
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openEditStation(selectedStation)}
+                      className="p-1.5 rounded text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
+                      title="Editar Estación"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void deleteStation(selectedStation.id, selectedStation.name)}
+                      className="p-1.5 rounded text-[var(--color-alert-red-text)] hover:bg-[var(--color-alert-red-bg)] cursor-pointer"
+                      title="Eliminar Estación"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 )}
+              </div>
 
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 p-4 bg-[var(--color-surface)] border-b border-[var(--color-border)] text-xs">
+                <div>
+                  <span className="block text-[10px] font-mono uppercase text-[var(--color-text-secondary)]">
+                    Ciudad
+                  </span>
+                  <span className="font-semibold text-[var(--color-text-primary)]">
+                    {selectedStation.city}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] font-mono uppercase text-[var(--color-text-secondary)]">
+                    P. Atmosférica
+                  </span>
+                  <span className="font-mono font-semibold text-[var(--color-text-primary)] tabular-nums">
+                    {selectedStation.atmosphericPressureBar} bar
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] font-mono uppercase text-[var(--color-text-secondary)]">
+                    Temp. Base
+                  </span>
+                  <span className="font-mono font-semibold text-[var(--color-text-primary)] tabular-nums">
+                    {selectedStation.defaultTempC} °C
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] font-mono uppercase text-[var(--color-text-secondary)]">
+                    Densidad Surtidor
+                  </span>
+                  <span className="font-mono font-semibold text-[var(--color-text-primary)] tabular-nums">
+                    {selectedStation.dispenserDensity}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] font-mono uppercase text-[var(--color-text-secondary)]">
+                    Tolerancia Interna
+                  </span>
+                  <span className="font-mono font-semibold text-[var(--color-text-primary)] tabular-nums">
+                    {selectedStation.tolerancePercent}%
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] font-mono uppercase text-[var(--color-text-secondary)]">
+                    {selectedStation.stationType === 'HIJA' ? 'Estación Madre' : 'Baterías'}
+                  </span>
+                  <span className="font-semibold text-[var(--color-text-primary)]">
+                    {selectedStation.stationType === 'HIJA'
+                      ? selectedStation.motherStation?.name || 'Sin asignar'
+                      : selectedStation.banks.length}
+                  </span>
+                </div>
+              </div>
+
+              {canManageStationsAndFleet && bankTargetStationId === selectedStation.id && (
+                <div className="p-4 bg-[var(--color-canvas)] border-b border-[var(--color-border)] grid grid-cols-1 sm:grid-cols-6 gap-3 items-end">
+                  <div className="sm:col-span-2">
+                    <label className="block text-[10px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
+                      Nombre de Batería / Módulo
+                    </label>
+                    <input
+                      type="text"
+                      value={bankForm.label}
+                      onChange={(e) => setBankForm((p) => ({ ...p, label: e.target.value }))}
+                      className="w-full h-9 px-2.5 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded text-[var(--color-text-primary)]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
+                      Orden Físico
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={bankForm.displayOrder}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) =>
+                        setBankForm((p) => ({
+                          ...p,
+                          displayOrder: sanitizeDecimalInput(e.target.value),
+                        }))
+                      }
+                      className="w-full h-9 px-2.5 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
+                      Cilindros
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={bankForm.cylinderCount}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) =>
+                        setBankForm((p) => ({
+                          ...p,
+                          cylinderCount: sanitizeDecimalInput(e.target.value),
+                        }))
+                      }
+                      className="w-full h-9 px-2.5 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
+                      Litros / Cilindro
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={bankForm.cylinderCapacityLiters}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) =>
+                        setBankForm((p) => ({
+                          ...p,
+                          cylinderCapacityLiters: sanitizeDecimalInput(e.target.value),
+                        }))
+                      }
+                      className="w-full h-9 px-2.5 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded font-mono"
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={savingBank}
+                      onClick={() => void saveBank()}
+                      className="flex-1 h-9 px-3 text-xs font-semibold bg-[var(--color-accent)] text-white rounded cursor-pointer inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                    >
+                      {savingBank && <Spinner size="xs" />}
+                      {savingBank ? 'Guardando...' : 'Guardar'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBankTargetStationId(null)}
+                      className="h-9 px-2.5 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {selectedStation.banks.length === 0 ? (
+                <div className="p-8 text-center text-xs font-mono text-[var(--color-text-secondary)]">
+                  Esta estación no tiene baterías registradas.
+                </div>
+              ) : (
                 <div className="overflow-x-auto w-full">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
@@ -783,7 +930,7 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--color-border)] font-mono">
-                      {st.banks.map((b) => (
+                      {selectedStation.banks.map((b) => (
                         <tr key={b.id} className="hover:bg-[var(--color-surface-hover)]">
                           <td className="py-2.5 px-4 text-[var(--color-text-secondary)]">#{b.displayOrder}</td>
                           <td className="py-2.5 px-4 font-sans font-medium text-[var(--color-text-primary)]">
@@ -801,14 +948,14 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
                               <div className="flex items-center justify-center gap-1">
                                 <button
                                   type="button"
-                                  onClick={() => openBankForm(st.id, b)}
+                                  onClick={() => openBankForm(selectedStation.id, b)}
                                   className="p-1 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
                                 >
                                   <Edit2 className="w-3.5 h-3.5" />
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => void deleteBank(st.id, b.id)}
+                                  onClick={() => void deleteBank(selectedStation.id, b.id)}
                                   className="p-1 text-[var(--color-alert-red-text)] cursor-pointer"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
@@ -821,9 +968,9 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
                     </tbody>
                   </table>
                 </div>
-              </div>
-            ))}
-          </div>
+              )}
+            </div>
+          ) : null}
         </div>
       ) : (
         <div className="space-y-5">
@@ -963,11 +1110,12 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
                 </button>
                 <button
                   type="button"
+                  disabled={savingTrailer}
                   onClick={() => void saveTrailer()}
-                  className="flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[var(--color-accent)] text-white rounded cursor-pointer w-full sm:w-auto"
+                  className="flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[var(--color-accent)] text-white rounded cursor-pointer w-full sm:w-auto disabled:opacity-50"
                 >
-                  <Check className="w-4 h-4" />
-                  Guardar Tráiler
+                  {savingTrailer ? <Spinner size="sm" /> : <Check className="w-4 h-4" />}
+                  {savingTrailer ? 'Guardando...' : 'Guardar Tráiler'}
                 </button>
               </div>
             </div>

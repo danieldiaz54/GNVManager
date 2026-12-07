@@ -15,6 +15,16 @@ export interface StationStorageBankDTO {
   active: boolean;
 }
 
+export interface StationSummaryDTO {
+  id: string;
+  name: string;
+  city: string;
+  stationType: 'MADRE' | 'HIJA';
+  defaultGasProfileId?: string | null;
+  motherStationId?: string | null;
+  active: boolean;
+}
+
 export interface StationDTO {
   id: string;
   name: string;
@@ -92,6 +102,35 @@ export const StationService = {
       async () => {
         const res = await axios.get<{ success: boolean; data: StationDTO[] }>(
           `${API_BASE_URL}/stations`
+        );
+        return res.data.data;
+      },
+      60_000,
+      forceRefresh
+    );
+  },
+
+  async getStationsSummary(forceRefresh = false): Promise<StationSummaryDTO[]> {
+    return cachedFetch(
+      'stations:summary',
+      async () => {
+        const res = await axios.get<{ success: boolean; data: StationSummaryDTO[] }>(
+          `${API_BASE_URL}/stations`,
+          { params: { summary: true } }
+        );
+        return res.data.data;
+      },
+      60_000,
+      forceRefresh
+    );
+  },
+
+  async getStationById(id: string, forceRefresh = false): Promise<StationDTO> {
+    return cachedFetch(
+      `stations:detail:${id}`,
+      async () => {
+        const res = await axios.get<{ success: boolean; data: StationDTO }>(
+          `${API_BASE_URL}/stations/${id}`
         );
         return res.data.data;
       },

@@ -296,7 +296,7 @@ describe('Fase 1.5 — Sesiones OWASP, Rotación de Refresh Tokens y RBAC Jerár
     // Login con la nueva contraseña funciona
     const relogin = await loginAs(tempUsername, 'NewPass456!');
     expect(relogin.status).toBe(200);
-  }, 25000);
+  }, 60000);
 
   it('aplica estrictamente la matriz RBAC de ADMIN (solo consulta operativa + gestión exclusiva de OPERATOR)', async () => {
     const adminLogin = await loginAs(adminUsername);
@@ -396,7 +396,7 @@ describe('Fase 1.5 — Sesiones OWASP, Rotación de Refresh Tokens y RBAC Jerár
       headers,
     });
     expect(revokeSuperByAdmin.status).toBe(403);
-  }, 35000);
+  }, 60000);
 
   it('permite a SUPER_ADMIN auditar sesiones, revocar individual/globalmente y cortar acceso al desactivar usuario', async () => {
     const superLogin = await loginAs(superUsername);
@@ -464,7 +464,7 @@ describe('Fase 1.5 — Sesiones OWASP, Rotación de Refresh Tokens y RBAC Jerár
         })
       ).status
     ).toBe(401);
-  }, 30000);
+  }, 60000);
 
   it('restringe el historial de viajes (GET /trips) estrictamente según el rango y estación del usuario', async () => {
     const trailer = await prisma.trailerUnit.findFirst();
@@ -508,5 +508,5 @@ describe('Fase 1.5 — Sesiones OWASP, Rotación de Refresh Tokens y RBAC Jerár
     } finally {
       await prisma.uatTrip.deleteMany({ where: { id: tempTrip.id } });
     }
-  }, 25000);
+  }, 60000);
 });

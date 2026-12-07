@@ -36,6 +36,25 @@ export const stationController = {
     try {
       const admin = isAdminOrSuperRole(req.user?.role);
       const where = !admin && req.user?.stationId ? { id: req.user.stationId } : {};
+      const summaryOnly = req.query.summary === 'true';
+
+      if (summaryOnly) {
+        const stations = await prisma.station.findMany({
+          where,
+          orderBy: [{ stationType: 'desc' }, { name: 'asc' }],
+          select: {
+            id: true,
+            name: true,
+            city: true,
+            stationType: true,
+            defaultGasProfileId: true,
+            motherStationId: true,
+            active: true,
+          },
+        });
+        res.status(200).json({ success: true, data: stations });
+        return;
+      }
 
       const stations = await prisma.station.findMany({
         where,
@@ -64,6 +83,7 @@ export const stationController = {
         res.status(403).json({ success: false, error: 'Solo puedes consultar tu propia estación.' });
         return;
       }
+      const includeSnapshots = req.query.includeSnapshots === 'true';
       const station = await prisma.station.findUnique({
         where: { id },
         include: {
@@ -71,11 +91,15 @@ export const stationController = {
             select: { id: true, name: true, defaultGasProfileId: true },
           },
           banks: { orderBy: { displayOrder: 'asc' } },
-          inventorySnapshots: {
-            orderBy: { recordedAt: 'desc' },
-            take: 20,
-            include: { bankReadings: true },
-          },
+          ...(includeSnapshots
+            ? {
+                inventorySnapshots: {
+                  orderBy: { recordedAt: 'desc' },
+                  take: 20,
+                  include: { bankReadings: true },
+                },
+              }
+            : {}),
         },
       });
       if (!station) {

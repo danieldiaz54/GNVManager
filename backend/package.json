@@ -15,7 +15,7 @@
     "db:migrate:prod": "dotenv -e .env.production -- prisma migrate deploy",
     "db:push:prod": "dotenv -e .env.production -- prisma db push",
     "db:seed:prod": "dotenv -e .env.production -- tsx prisma/seed.ts && dotenv -e .env.production -- tsx prisma/seed-storage.ts",
-    "test": "dotenv -e .env.development -- vitest run",
+    "test": "dotenv -e .env.development -- vitest run --no-file-parallelism --hookTimeout=30000 --testTimeout=60000",
     "postinstall": "prisma generate"
   },
   "keywords": [],

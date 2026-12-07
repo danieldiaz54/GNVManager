@@ -27,6 +27,10 @@ import thermodynamicRoutes from './routes/thermodynamic.routes';
 import reconciliationRoutes from './routes/reconciliation.routes';
 import { gasProfileRoutes } from './routes/gas-profile.routes';
 import { storageModuleRoutes } from './routes/storage-module.routes';
+import { stationRoutes } from './routes/station.routes';
+import { trailerRoutes } from './routes/trailer.routes';
+import { tripRoutes } from './routes/trip.routes';
+import { userRoutes } from './routes/user.routes';
 
 const app = express();
 
@@ -34,7 +38,7 @@ const app = express();
 app.use(helmet());
 
 // 2. Parseo de JSON seguro (Rechaza payloads inmensos)
-app.use(express.json({ limit: '10kb' }));
+app.use(express.json({ limit: '50kb' }));
 
 // 3. Control de Acceso (CORS) - Admite múltiples orígenes o comodines Vercel
 const rawOrigins = process.env.CORS_ORIGINS || 'http://localhost:5173';
@@ -82,6 +86,10 @@ app.use('/api/v1/thermodynamics', thermodynamicRoutes);
 app.use('/api/v1/reconciliation', reconciliationRoutes);
 app.use('/api/v1/gas-profiles', gasProfileRoutes);
 app.use('/api/v1/storage-modules', storageModuleRoutes);
+app.use('/api/v1/stations', stationRoutes);
+app.use('/api/v1/trailers', trailerRoutes);
+app.use('/api/v1/trips', tripRoutes);
+app.use('/api/v1/users', userRoutes);
 
 // Ruta base para Health Check
 app.get('/api/v1/health', (req: Request, res: Response) => {

@@ -1,0 +1,137 @@
+import axios from 'axios';
+import { API_BASE_URL } from './config';
+
+export interface StationStorageBankDTO {
+  id: string;
+  stationId: string;
+  label: string;
+  displayOrder: number;
+  storageModuleId?: string | null;
+  cylinderCount: number;
+  cylinderCapacityLiters: number;
+  totalCapacityLiters: number;
+  workingPressureBar: number;
+  active: boolean;
+}
+
+export interface StationDTO {
+  id: string;
+  name: string;
+  ceco?: string | null;
+  city: string;
+  stationType: 'MADRE' | 'HIJA';
+  atmosphericPressureBar: number;
+  defaultTempC: number;
+  dispenserDensity: number;
+  tolerancePercent: number;
+  defaultGasProfileId?: string | null;
+  motherStationId?: string | null;
+  motherStation?: {
+    id: string;
+    name: string;
+    defaultGasProfileId?: string | null;
+  } | null;
+  active: boolean;
+  createdAt: string;
+  banks: StationStorageBankDTO[];
+}
+
+export interface StationSnapshotBankReadingDTO {
+  id: string;
+  snapshotId: string;
+  bankId?: string | null;
+  bankLabel: string;
+  pressureBar: number;
+  volumeSm3: number;
+  massKg: number;
+}
+
+export interface StationInventorySnapshotDTO {
+  id: string;
+  stationId: string;
+  recordedAt: string;
+  snapshotType: 'MIDNIGHT_CUTOFF' | 'ADHOC';
+  temperatureC: number;
+  gasProfileId?: string | null;
+  totalVolumeSm3: number;
+  totalMassKg: number;
+  notes?: string | null;
+  bankReadings: StationSnapshotBankReadingDTO[];
+}
+
+export interface StationUpsertInput {
+  name: string;
+  ceco?: string | null;
+  city: string;
+  stationType: 'MADRE' | 'HIJA';
+  atmosphericPressureBar: number;
+  defaultTempC: number;
+  dispenserDensity: number;
+  tolerancePercent: number;
+  defaultGasProfileId?: string | null;
+  motherStationId?: string | null;
+  active?: boolean;
+}
+
+export interface StationBankUpsertInput {
+  label: string;
+  displayOrder: number;
+  storageModuleId?: string | null;
+  cylinderCount: number;
+  cylinderCapacityLiters: number;
+  totalCapacityLiters?: number;
+  workingPressureBar?: number;
+  active?: boolean;
+}
+
+export const StationService = {
+  async getStations(): Promise<StationDTO[]> {
+    const res = await axios.get<{ success: boolean; data: StationDTO[] }>(`${API_BASE_URL}/stations`);
+    return res.data.data;
+  },
+
+  async createStation(data: StationUpsertInput): Promise<StationDTO> {
+    const res = await axios.post<{ success: boolean; data: StationDTO }>(`${API_BASE_URL}/stations`, data);
+    return res.data.data;
+  },
+
+  async updateStation(id: string, data: StationUpsertInput): Promise<StationDTO> {
+    const res = await axios.put<{ success: boolean; data: StationDTO }>(`${API_BASE_URL}/stations/${id}`, data);
+    return res.data.data;
+  },
+
+  async deleteStation(id: string): Promise<void> {
+    await axios.delete(`${API_BASE_URL}/stations/${id}`);
+  },
+
+  async createBank(stationId: string, data: StationBankUpsertInput): Promise<StationStorageBankDTO> {
+    const res = await axios.post<{ success: boolean; data: StationStorageBankDTO }>(
+      `${API_BASE_URL}/stations/${stationId}/banks`,
+      data
+    );
+    return res.data.data;
+  },
+
+  async updateBank(
+    stationId: string,
+    bankId: string,
+    data: StationBankUpsertInput
+  ): Promise<StationStorageBankDTO> {
+    const res = await axios.put<{ success: boolean; data: StationStorageBankDTO }>(
+      `${API_BASE_URL}/stations/${stationId}/banks/${bankId}`,
+      data
+    );
+    return res.data.data;
+  },
+
+  async deleteBank(stationId: string, bankId: string): Promise<void> {
+    await axios.delete(`${API_BASE_URL}/stations/${stationId}/banks/${bankId}`);
+  },
+
+  async getSnapshots(stationId: string): Promise<StationInventorySnapshotDTO[]> {
+    const res = await axios.get<{ success: boolean; data: StationInventorySnapshotDTO[] }>(
+      `${API_BASE_URL}/stations/${stationId}/snapshots`
+    );
+    return res.data.data;
+  },
+};

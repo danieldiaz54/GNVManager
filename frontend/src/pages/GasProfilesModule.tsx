@@ -148,7 +148,6 @@ export default function GasProfilesModule() {
   const renderNumberInput = (
     label: string,
     field: keyof Omit<GasProfileFormState, 'name'>,
-    placeholder: string,
     required = true
   ) => (
     <div>
@@ -159,7 +158,6 @@ export default function GasProfilesModule() {
         type="text"
         inputMode="decimal"
         value={formData[field]}
-        placeholder={placeholder}
         onFocus={(e) => e.target.select()}
         onChange={(e) => {
           const sanitized = sanitizeDecimalInput(e.target.value);
@@ -208,7 +206,6 @@ export default function GasProfilesModule() {
               <input
                 type="text"
                 value={formData.name}
-                placeholder="Ej: EDS GNC Bonga - Mamey"
                 onChange={(e) => {
                   const nextName = e.target.value;
                   setFormData(prev => ({ ...prev, name: nextName }));
@@ -216,10 +213,10 @@ export default function GasProfilesModule() {
                 className="w-full h-9 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] font-sans text-[var(--color-text-primary)] rounded focus:outline-none focus:border-[var(--color-accent)]"
               />
             </div>
-            {renderNumberInput('Masa Molar (g/mol)', 'molarMass', 'Ej: 16.6708', true)}
-            {renderNumberInput('Presión Crítica (bar)', 'criticalPressure', 'Ej: 46.0', true)}
-            {renderNumberInput('Temp. Crítica (K)', 'criticalTemperature', 'Ej: 191.0', true)}
-            {renderNumberInput('Factor Z Estándar', 'compressibilityFactor', 'Ej: 0.998006', false)}
+            {renderNumberInput('Masa Molar (g/mol)', 'molarMass', true)}
+            {renderNumberInput('Presión Crítica (bar)', 'criticalPressure', true)}
+            {renderNumberInput('Temp. Crítica (K)', 'criticalTemperature', true)}
+            {renderNumberInput('Factor Z Estándar', 'compressibilityFactor', false)}
           </div>
         </div>
       </div>
@@ -299,7 +296,7 @@ export default function GasProfilesModule() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar fuente de gas..."
+              aria-label="Buscar fuente de gas"
               className="w-full h-8 pl-8 pr-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded font-mono text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-accent)]"
             />
             {searchQuery && (

@@ -55,16 +55,20 @@
   - Desplegar los equipos específicos solo bajo demanda cuando el operador pulse una categoría.
 - **Listas de Existencias Directas**:
   - En módulos de catálogo con pocos elementos (ej. Fuentes de Gas): No agregar acordeones ni categorías innecesarias. Mostrar directamente la tabla de existencias con búsqueda limpia.
+- **Atomicidad Tabular (Estrictamente 1 Dato por Columna)**:
+  - Toda celda de tabla DEBE contener **un único dato atómico** (nunca combinar fecha y hora, cantidad y capacidad, nombre y tipo, ni concatenar listas de módulos con separadores `·` o paréntesis).
+  - Si un registro tiene desgloses hijo (ej. lecturas por módulo en un corte de aforo o eventos/paradas de un viaje), **nunca** se aplastan en una columna de texto: se muestran en una **fila expandible** o **panel de detalle** mediante una sub-tabla estructurada con 1 dato por columna.
 - **Pantalla de Inicio / Dashboard Libre de Slop**:
   - Mantener solo accesos directos de valor operacional alto. Cero tarjetas de métricas estáticas "decorativas".
 
 ---
 
-## 4. Ergonomía Numérica e Inicialización en Reposo
-- **Inicialización Estricta en Cero (0)**:
-  - La consola de despacho arranca siempre en `0` para presiones ($P_1 = 0, P_2 = 0$) y telemetría.
-  - Prohibido precargar valores por defecto (como 50 bar, 250 bar, 30 bar), tanto al montar como al alternar entre *Cargue* y *Descargue*.
-  - Mientras las presiones estén en 0, el sistema debe mostrar un estado neutral de *"Consola en Espera"* y no ejecutar cómputos de fondo innecesarios ni alertar falsos subllenados.
+## 4. Ergonomía de Campos de Formulario y Entradas Numéricas (Sin Defaults ni Hints)
+- **Prohibición Absoluta de Valores por Defecto y Hints (`placeholder` / `<option>`)**:
+  - Todo campo de texto, numérico o selector (`<input>`, `<textarea>`, `<select>`) en formularios de creación, filtros y calculadoras **DEBE arrancar estrictamente vacío (`""`)**.
+  - Queda **terminantemente prohibido** precargar valores u opciones por defecto (como `0`, `30`, `250`, `Montería`, una estación, una placa o un tipo) en formularios nuevos o calculadoras. (Solo al **editar** un registro existente se cargan sus valores guardados en base de datos, y los usuarios de estación ven bloqueada su propia estación asignada).
+  - Queda **terminantemente prohibido** usar atributos `placeholder` o textos hint dentro de `<option value="">` (como `"Selecciona..."`). La descripción y unidad del campo deben comunicarse únicamente a través de su etiqueta `<label>` visible.
+  - Mientras las presiones o temperaturas estén vacías, el sistema debe permanecer en estado neutral de espera y no ejecutar cómputos innecesarios ni mostrar alertas falsas.
 - **Edición Numérica Impecable (Sin ceros a la izquierda)**:
   - En cualquier input de presiones o medidas:
     1. `onFocus={(e) => e.target.select()}`: Selección total del contenido al hacer clic o tabular.

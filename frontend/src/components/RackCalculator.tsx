@@ -273,7 +273,6 @@ export default function RackCalculator({ onSave, isSaving = false }: RackCalcula
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
               className="h-8 w-28 px-2.5 border border-[var(--color-border)] bg-transparent font-mono font-bold text-xs focus:outline-none focus:border-[var(--color-border-hover)]"
-              placeholder="RACK-01"
             />
           </div>
 

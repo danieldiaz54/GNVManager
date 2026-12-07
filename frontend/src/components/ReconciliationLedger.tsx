@@ -171,7 +171,7 @@ export default function ReconciliationLedger({
             <Search className="w-4 h-4 text-[var(--color-text-secondary)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
-              placeholder="Buscar por placa o ID..."
+              aria-label="Buscar por placa o ID"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full h-10 pl-9 pr-4 text-xs font-sans rounded-md bg-[var(--color-canvas)] border border-[var(--color-border)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-text-primary)] transition-colors"
@@ -311,7 +311,6 @@ export default function ReconciliationLedger({
                                 if (e.key === 'Escape') setEditingSaleId(null);
                               }}
                               className="w-24 h-8 px-2 text-xs text-right rounded-sm border border-[var(--color-text-primary)] bg-[var(--color-surface)] font-mono font-bold text-[var(--color-text-primary)] focus:outline-none"
-                              placeholder="Sm³"
                             />
                             <button
                               type="button"

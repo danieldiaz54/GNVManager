@@ -263,7 +263,6 @@ export default function RackDetailModal({ record, onClose, onBackToLedger, onAdd
                     <input
                       type="number"
                       step="any"
-                      placeholder="Sm³ venta"
                       value={saleInput}
                       onChange={(e) => setSaleInput(e.target.value)}
                       onKeyDown={(e) => { if (e.key === 'Enter') handleRegisterSale(); }}

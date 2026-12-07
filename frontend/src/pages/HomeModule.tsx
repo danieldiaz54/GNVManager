@@ -1,24 +1,38 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { LayoutDashboard, Database, Box } from 'lucide-react';
+import { Gauge, Truck, Building2, Database, Box, Users } from 'lucide-react';
 import { thermodynamicsService } from '../core/api/thermodynamic.service';
 import { StorageService } from '../core/api/storage.service';
+import { StationService } from '../core/api/station.service';
+import { TripService } from '../core/api/trip.service';
 import { useAuth } from '../context/AuthContext';
 
 export default function HomeModule() {
   const [profileCount, setProfileCount] = useState<number>(0);
   const [storageCount, setStorageCount] = useState<number>(0);
-  const { user } = useAuth();
+  const [stationCount, setStationCount] = useState<number>(0);
+  const [activeTripCount, setActiveTripCount] = useState<number>(0);
+  const { user, isAdmin } = useAuth();
 
   useEffect(() => {
-    thermodynamicsService.getGasProfiles()
-      .then(res => setProfileCount(res.length))
-      .catch(() => setProfileCount(0));
+    TripService.getTrips()
+      .then((res) => setActiveTripCount(res.filter((t) => t.status !== 'CERRADO').length))
+      .catch(() => setActiveTripCount(0));
 
-    StorageService.getModules()
-      .then(res => setStorageCount(res.length))
-      .catch(() => setStorageCount(0));
-  }, []);
+    if (isAdmin) {
+      thermodynamicsService.getGasProfiles()
+        .then((res) => setProfileCount(res.length))
+        .catch(() => setProfileCount(0));
+
+      StorageService.getModules()
+        .then((res) => setStorageCount(res.length))
+        .catch(() => setStorageCount(0));
+
+      StationService.getStations()
+        .then((res) => setStationCount(res.length))
+        .catch(() => setStationCount(0));
+    }
+  }, [isAdmin]);
 
   const timeGreeting = () => {
     const hour = new Date().getHours();
@@ -31,20 +45,37 @@ export default function HomeModule() {
     user?.fullName ||
     (user?.username ? user.username.charAt(0).toUpperCase() + user.username.slice(1).replace('_', ' ') : 'Operador');
 
-  const modules = [
+  const coreModules = [
     {
-      to: '/app/thermodynamics',
-      title: 'Consola de Despacho',
-      description: 'Cálculos de aforo, balance de transferencia y registro de operaciones.',
-      meta: 'Operación diaria',
-      icon: LayoutDashboard,
+      to: '/app/viajes',
+      title: 'Viajes',
+      description: 'Cargue con requinte unificado en estación madre y descargue llave por llave en estaciones.',
+      meta: `${activeTripCount} ${activeTripCount === 1 ? 'viaje abierto' : 'viajes abiertos'}`,
+      icon: Truck,
     },
     {
-      to: '/app/storage-modules',
-      title: 'Almacenamientos',
-      description: 'Cascadas estacionarias de planta y módulos de transporte por carretera.',
-      meta: `${storageCount} ${storageCount === 1 ? 'equipo' : 'equipos'}`,
-      icon: Box,
+      to: '/app/aforo',
+      title: 'Cálculo de Aforo',
+      description: 'Cálculo instantáneo de inventario por manómetros, temperatura y corte diario.',
+      meta: user?.stationName || 'En sitio',
+      icon: Gauge,
+    },
+  ];
+
+  const adminModules = [
+    {
+      to: '/app/estaciones',
+      title: 'Estaciones',
+      description: 'Administración de estaciones madre/hijas y sus baterías físicas ordenadas.',
+      meta: `${stationCount} ${stationCount === 1 ? 'estación' : 'estaciones'}`,
+      icon: Building2,
+    },
+    {
+      to: '/app/flota',
+      title: 'Flota UAT',
+      description: 'Registro de placas de tráileres, tubos y capacidades de transporte.',
+      meta: 'Tráileres',
+      icon: Truck,
     },
     {
       to: '/app/gas-profiles',
@@ -53,7 +84,23 @@ export default function HomeModule() {
       meta: `${profileCount} ${profileCount === 1 ? 'fuente' : 'fuentes'}`,
       icon: Database,
     },
+    {
+      to: '/app/storage-modules',
+      title: 'Almacenamientos',
+      description: 'Fichas técnicas de cascadas estacionarias y módulos de transporte.',
+      meta: `${storageCount} ${storageCount === 1 ? 'equipo' : 'equipos'}`,
+      icon: Box,
+    },
+    {
+      to: '/app/usuarios',
+      title: 'Usuarios y Accesos',
+      description: 'Gestión de administradores y usuarios asignados por estación.',
+      meta: 'Control RBAC',
+      icon: Users,
+    },
   ];
+
+  const modules = isAdmin ? [...coreModules, ...adminModules] : coreModules;
 
   return (
     <div className="w-full max-w-5xl mx-auto space-y-6 py-4 sm:py-6 px-2 sm:px-4 font-sans">
@@ -62,7 +109,7 @@ export default function HomeModule() {
           {timeGreeting()}, {displayName}
         </h1>
         <p className="text-xs sm:text-sm text-[var(--color-text-secondary)] mt-1">
-          Operación de estaciones y control de inventario
+          Operación de estaciones, trazabilidad de viajes UAT y control de inventario físico
         </p>
       </div>
 

@@ -68,12 +68,12 @@ export default function StorageModulesModule() {
   });
 
   const [numInputs, setNumInputs] = useState({
-    cylinderCount: '12',
-    cylinderCapacityLiters: '150',
-    workingPressureBar: '250',
-    testPressureBar: '375',
-    tareWeightKg: '2940',
-    maxPayloadKg: '405',
+    cylinderCount: '',
+    cylinderCapacityLiters: '',
+    workingPressureBar: '',
+    testPressureBar: '',
+    tareWeightKg: '',
+    maxPayloadKg: '',
   });
 
   const fetchModules = async () => {
@@ -163,12 +163,12 @@ export default function StorageModulesModule() {
       designLifeYears: 15
     });
     setNumInputs({
-      cylinderCount: isStat ? '12' : '11',
-      cylinderCapacityLiters: isStat ? '150' : '2450',
-      workingPressureBar: '250',
-      testPressureBar: '375',
-      tareWeightKg: isStat ? '2940' : '32200',
-      maxPayloadKg: isStat ? '405' : '6063',
+      cylinderCount: '',
+      cylinderCapacityLiters: '',
+      workingPressureBar: '',
+      testPressureBar: '',
+      tareWeightKg: '',
+      maxPayloadKg: '',
     });
     setEditingId(null);
     setShowAdvancedSpecs(false);
@@ -352,7 +352,6 @@ export default function StorageModulesModule() {
                 type="text"
                 value={formData.name}
                 onChange={e => setFormData({ ...formData, name: e.target.value })}
-                placeholder="Ej: Cascada Estacionaria 16x150L"
                 className="w-full px-3 py-2 rounded-md bg-[var(--color-canvas)] border border-[var(--color-border)] text-[var(--color-text-primary)] font-semibold focus:outline-none focus:border-[var(--color-accent)]"
               />
             </div>
@@ -366,13 +365,10 @@ export default function StorageModulesModule() {
                 value={formData.type}
                 onChange={e => {
                   const newType = e.target.value as MainTab;
-                  const nextCap = newType === 'ESTACIONARIA' ? 150.0 : 2450.0;
                   setFormData(prev => ({
                     ...prev,
                     type: newType,
-                    cylinderCapacityLiters: nextCap
                   }));
-                  setNumInputs(prev => ({ ...prev, cylinderCapacityLiters: String(nextCap) }));
                 }}
                 className="w-full px-3 py-2 rounded-md bg-[var(--color-canvas)] border border-[var(--color-border)] text-[var(--color-text-primary)] font-semibold focus:outline-none focus:border-[var(--color-accent)] cursor-pointer"
               >
@@ -479,7 +475,6 @@ export default function StorageModulesModule() {
                       const clean = sanitizeDecimalInput(e.target.value);
                       setNumInputs(prev => ({ ...prev, tareWeightKg: clean }));
                     }}
-                    placeholder="Ej: 32200"
                     className="w-full px-3 py-2 rounded-md bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-text-primary)] font-mono font-semibold focus:outline-none focus:border-[var(--color-accent)]"
                   />
                 </div>
@@ -497,7 +492,6 @@ export default function StorageModulesModule() {
                       const clean = sanitizeDecimalInput(e.target.value);
                       setNumInputs(prev => ({ ...prev, maxPayloadKg: clean }));
                     }}
-                    placeholder="Ej: 6063"
                     className="w-full px-3 py-2 rounded-md bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-text-primary)] font-mono font-semibold focus:outline-none focus:border-[var(--color-accent)]"
                   />
                 </div>
@@ -510,7 +504,6 @@ export default function StorageModulesModule() {
                     type="text"
                     value={formData.tubeMaterial ?? ''}
                     onChange={e => setFormData({ ...formData, tubeMaterial: e.target.value })}
-                    placeholder="Ej: 4130X o 34CrMo4"
                     className="w-full px-3 py-2 rounded-md bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-text-primary)] font-semibold focus:outline-none focus:border-[var(--color-accent)]"
                   />
                 </div>
@@ -523,7 +516,6 @@ export default function StorageModulesModule() {
                     type="text"
                     value={formData.manufacturingStandard ?? ''}
                     onChange={e => setFormData({ ...formData, manufacturingStandard: e.target.value })}
-                    placeholder="Ej: ISO 11120:2015"
                     className="w-full px-3 py-2 rounded-md bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-text-primary)] font-semibold focus:outline-none focus:border-[var(--color-accent)]"
                   />
                 </div>
@@ -601,8 +593,8 @@ export default function StorageModulesModule() {
             type="text"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            placeholder="Buscar por nombre o tubos..."
-            className="w-full pl-9 pr-8 py-2 rounded-lg bg-[var(--color-canvas)] border border-[var(--color-border)] text-xs text-[var(--color-text-primary)] placeholder-[var(--color-text-secondary)] focus:outline-none focus:border-[var(--color-accent)]"
+            aria-label="Buscar almacenamiento"
+            className="w-full pl-9 pr-8 py-2 rounded-lg bg-[var(--color-canvas)] border border-[var(--color-border)] text-xs text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-accent)]"
           />
           {searchQuery && (
             <button 

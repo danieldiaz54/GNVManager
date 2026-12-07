@@ -1,15 +1,19 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { authService, setupAxiosInterceptors } from '../core/api/auth.service';
 
-interface User {
+export interface User {
   id?: string;
   username: string;
-  fullName?: string;
+  fullName?: string | null;
   role?: string;
+  stationId?: string | null;
+  stationName?: string | null;
+  stationType?: string | null;
 }
 
 interface AuthContextType {
   isAuthenticated: boolean;
+  isAdmin: boolean;
   user: User | null;
   login: (token: string, user: User) => void;
   logout: () => void;
@@ -23,13 +27,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Configurar Axios de forma global una sola vez
     setupAxiosInterceptors();
 
-    // Comprobar estado inicial
     const token = authService.getToken();
     const currentUser = authService.getUser() as User | null;
-    
+
     if (token && currentUser) {
       setIsAuthenticated(true);
       setUser(currentUser);
@@ -58,12 +60,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   };
 
+  const isAdmin = Boolean(user?.role && user.role.toUpperCase() === 'ADMIN');
+
   if (loading) {
-    return <div className="min-h-screen flex items-center justify-center bg-[var(--color-canvas)] text-[var(--color-text-primary)] text-xl font-sans font-medium">Cargando...</div>;
+    return null;
   }
 
   return (
-    <AuthContext.Provider value={{ isAuthenticated, user, login, logout }}>
+    <AuthContext.Provider value={{ isAuthenticated, isAdmin, user, login, logout }}>
       {children}
     </AuthContext.Provider>
   );
@@ -72,7 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 export function useAuth() {
   const context = useContext(AuthContext);
   if (context === undefined) {
-    throw new Error('useAuth must be used within an AuthProvider');
+    throw new Error('useAuth debe ser utilizado dentro de un AuthProvider');
   }
   return context;
 }

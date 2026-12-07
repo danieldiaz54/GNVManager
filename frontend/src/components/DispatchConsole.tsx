@@ -445,7 +445,6 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                     type="text"
                     inputMode="decimal"
                     value={piStr}
-                    placeholder="0"
                     onFocus={(e) => e.target.select()}
                     onChange={(e) => {
                       const val = sanitizeDecimalInput(e.target.value);
@@ -475,7 +474,6 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                       type="text"
                       inputMode="decimal"
                       value={tiStr}
-                      placeholder="0"
                       onFocus={(e) => e.target.select()}
                       onChange={(e) => {
                         const val = sanitizeDecimalInput(e.target.value, true);
@@ -504,7 +502,6 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                     type="text"
                     inputMode="decimal"
                     value={pfStr}
-                    placeholder="0"
                     onFocus={(e) => e.target.select()}
                     onChange={(e) => {
                       const val = sanitizeDecimalInput(e.target.value);
@@ -540,7 +537,6 @@ export default function DispatchConsole({ onSaveOperation, isSaving = false }: D
                       type="text"
                       inputMode="decimal"
                       value={tfStr}
-                      placeholder="0"
                       onFocus={(e) => e.target.select()}
                       onChange={(e) => {
                         const val = sanitizeDecimalInput(e.target.value, true);

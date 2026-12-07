@@ -15,7 +15,7 @@ export default function UsersModule() {
     username: '',
     fullName: '',
     password: '',
-    role: 'STATION_USER' as 'ADMIN' | 'STATION_USER',
+    role: '' as '' | 'ADMIN' | 'STATION_USER',
     stationId: '',
     active: true,
   });
@@ -48,8 +48,8 @@ export default function UsersModule() {
       username: '',
       fullName: '',
       password: '',
-      role: 'STATION_USER',
-      stationId: stations[0]?.id ?? '',
+      role: '',
+      stationId: '',
       active: true,
     });
     setError(null);
@@ -64,7 +64,7 @@ export default function UsersModule() {
       fullName: u.fullName ?? '',
       password: '',
       role: normalizedRole,
-      stationId: u.stationId ?? stations[0]?.id ?? '',
+      stationId: u.stationId ?? '',
       active: u.active,
     });
     setError(null);
@@ -83,6 +83,10 @@ export default function UsersModule() {
     }
     if (!editingId && form.password.length < 6) {
       setError('La contraseña debe tener al menos 6 caracteres.');
+      return;
+    }
+    if (!form.role) {
+      setError('Debes seleccionar el tipo de usuario.');
       return;
     }
     if (form.role === 'STATION_USER' && !form.stationId) {
@@ -223,10 +227,11 @@ export default function UsersModule() {
               <select
                 value={form.role}
                 onChange={(e) =>
-                  setForm((p) => ({ ...p, role: e.target.value as 'ADMIN' | 'STATION_USER' }))
+                  setForm((p) => ({ ...p, role: e.target.value as '' | 'ADMIN' | 'STATION_USER' }))
                 }
                 className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded"
               >
+                <option value="" className="bg-white dark:bg-[#18181b]" />
                 <option value="STATION_USER" className="bg-white dark:bg-[#18181b]">
                   Usuario de Estación
                 </option>
@@ -246,9 +251,7 @@ export default function UsersModule() {
                   onChange={(e) => setForm((p) => ({ ...p, stationId: e.target.value }))}
                   className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded"
                 >
-                  <option value="" className="bg-white dark:bg-[#18181b]">
-                    Selecciona estación...
-                  </option>
+                  <option value="" className="bg-white dark:bg-[#18181b]" />
                   {stations.map((st) => (
                     <option key={st.id} value={st.id} className="bg-white dark:bg-[#18181b]">
                       {st.name} ({st.stationType})

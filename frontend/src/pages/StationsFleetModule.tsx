@@ -47,7 +47,7 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
     name: '',
     ceco: '',
     city: '',
-    stationType: 'HIJA' as 'MADRE' | 'HIJA',
+    stationType: '' as '' | 'MADRE' | 'HIJA',
     atmosphericPressureBar: '',
     defaultTempC: '',
     dispenserDensity: '',
@@ -111,7 +111,7 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
       name: '',
       ceco: '',
       city: '',
-      stationType: 'HIJA',
+      stationType: '',
       atmosphericPressureBar: '',
       defaultTempC: '',
       dispenserDensity: '',
@@ -138,8 +138,8 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
   };
 
   const saveStation = async () => {
-    if (!stationForm.name.trim() || !stationForm.city.trim()) {
-      setError('Nombre y ciudad de la estación son obligatorios');
+    if (!stationForm.name.trim() || !stationForm.city.trim() || !stationForm.stationType) {
+      setError('Nombre, ciudad y tipo de estación son obligatorios');
       return;
     }
 
@@ -466,10 +466,11 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
                   <select
                     value={stationForm.stationType}
                     onChange={(e) =>
-                      setStationForm((p) => ({ ...p, stationType: e.target.value as 'MADRE' | 'HIJA' }))
+                      setStationForm((p) => ({ ...p, stationType: e.target.value as '' | 'MADRE' | 'HIJA' }))
                     }
                     className="w-full h-9 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded text-[var(--color-text-primary)]"
                   >
+                    <option value="" className="bg-white dark:bg-[#18181b]" />
                     <option value="MADRE" className="bg-white dark:bg-[#18181b]">
                       Estación Madre (Cargue)
                     </option>
@@ -561,9 +562,7 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
                     }
                     className="w-full h-9 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded text-[var(--color-text-primary)]"
                   >
-                    <option value="" className="bg-white dark:bg-[#18181b]">
-                      Usar gas estándar del sistema
-                    </option>
+                    <option value="" className="bg-white dark:bg-[#18181b]" />
                     {gasProfiles.map((g) => (
                       <option key={g.id} value={g.id} className="bg-white dark:bg-[#18181b]">
                         {g.name}
@@ -844,9 +843,7 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
                     onChange={(e) => applyStorageTemplateToTrailer(e.target.value)}
                     className="w-full h-9 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded"
                   >
-                    <option value="" className="bg-white dark:bg-[#18181b]">
-                      Personalizado
-                    </option>
+                    <option value="" className="bg-white dark:bg-[#18181b]" />
                     {storageCatalog
                       .filter((m) => m.type === 'TRANSPORTE')
                       .map((m) => (

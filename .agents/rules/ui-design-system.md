@@ -60,11 +60,11 @@
 
 ---
 
-## 4. Ergonomía de Campos de Texto y Entradas Numéricas (Sin Defaults ni Hints)
-- **Prohibición Absoluta de Valores por Defecto y Hints (`placeholder`)**:
-  - Todo campo de texto o numérico (`<input>`, `<textarea>`) en formularios de creación, filtros y calculadoras **DEBE arrancar estrictamente vacío (`""`)**.
-  - Queda **terminantemente prohibido** precargar valores por defecto (como `0`, `30`, `250`, `Montería`, `1.01325`, etc.) en formularios nuevos o calculadoras. (Solo al **editar** un registro existente se cargan sus valores guardados en base de datos).
-  - Queda **terminantemente prohibido** usar atributos `placeholder` (hints o ejemplos fantasma dentro de la caja de texto). La descripción y unidad del campo deben comunicarse únicamente a través de su etiqueta `<label>` visible.
+## 4. Ergonomía de Campos de Formulario y Entradas Numéricas (Sin Defaults ni Hints)
+- **Prohibición Absoluta de Valores por Defecto y Hints (`placeholder` / `<option>`)**:
+  - Todo campo de texto, numérico o selector (`<input>`, `<textarea>`, `<select>`) en formularios de creación, filtros y calculadoras **DEBE arrancar estrictamente vacío (`""`)**.
+  - Queda **terminantemente prohibido** precargar valores u opciones por defecto (como `0`, `30`, `250`, `Montería`, una estación, una placa o un tipo) en formularios nuevos o calculadoras. (Solo al **editar** un registro existente se cargan sus valores guardados en base de datos, y los usuarios de estación ven bloqueada su propia estación asignada).
+  - Queda **terminantemente prohibido** usar atributos `placeholder` o textos hint dentro de `<option value="">` (como `"Selecciona..."`). La descripción y unidad del campo deben comunicarse únicamente a través de su etiqueta `<label>` visible.
   - Mientras las presiones o temperaturas estén vacías, el sistema debe permanecer en estado neutral de espera y no ejecutar cómputos innecesarios ni mostrar alertas falsas.
 - **Edición Numérica Impecable (Sin ceros a la izquierda)**:
   - En cualquier input de presiones o medidas:

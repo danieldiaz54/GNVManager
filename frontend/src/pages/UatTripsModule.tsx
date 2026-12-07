@@ -120,17 +120,16 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
       setStations(st);
       setTrailers(trl);
 
-      const mother = st.find((s) => s.stationType === 'MADRE') ?? st[0];
-      const firstHija = st.find((s) => s.stationType === 'HIJA') ?? st[0];
-
-      setLoadForm((prev) => ({
-        ...prev,
-        originStationId: prev.originStationId || mother?.id || '',
-        trailerId: prev.trailerId || trl[0]?.id || '',
-      }));
-
-      if (!unloadStationId && firstHija) {
-        setUnloadStationId(firstHija.id);
+      if (!isAdmin && st.length === 1 && st[0]) {
+        const ownStation = st[0];
+        if (ownStation.stationType === 'MADRE') {
+          setLoadForm((prev) => ({
+            ...prev,
+            originStationId: prev.originStationId || ownStation.id,
+          }));
+        } else {
+          setUnloadStationId((prev) => prev || ownStation.id);
+        }
       }
       setError(null);
     } catch (err) {
@@ -139,7 +138,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
     } finally {
       setLoading(false);
     }
-  }, [unloadStationId]);
+  }, [isAdmin]);
 
   useEffect(() => {
     void loadData();
@@ -202,16 +201,11 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
 
   useEffect(() => {
     if (activeTab === 'unloading') {
-      const targetTripId = unloadTripId || activeTrips[0]?.id || '';
-      const targetStationId =
-        unloadStationId || stations.find((s) => s.stationType === 'HIJA')?.id || stations[0]?.id || '';
-      if (targetTripId && targetTripId !== unloadTripId) setUnloadTripId(targetTripId);
-      if (targetStationId && targetStationId !== unloadStationId) setUnloadStationId(targetStationId);
-      if (targetTripId && targetStationId) {
-        initUnloadingForTripAndStation(targetTripId, targetStationId);
+      if (unloadTripId || unloadStationId) {
+        initUnloadingForTripAndStation(unloadTripId, unloadStationId);
       }
     }
-  }, [activeTab, unloadTripId, unloadStationId, activeTrips, stations, initUnloadingForTripAndStation]);
+  }, [activeTab, unloadTripId, unloadStationId, initUnloadingForTripAndStation]);
 
   const handleOpenBalance = async (tripId: string) => {
     try {
@@ -232,11 +226,12 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
   };
 
   const handleGoUnloading = (tripId: string) => {
-    const firstHija = stations.find((s) => s.stationType === 'HIJA') ?? stations[0];
     setUnloadTripId(tripId);
-    if (firstHija) {
-      setUnloadStationId(firstHija.id);
-      initUnloadingForTripAndStation(tripId, firstHija.id);
+    if (!isAdmin && stations.length === 1 && stations[0]) {
+      setUnloadStationId(stations[0].id);
+      initUnloadingForTripAndStation(tripId, stations[0].id);
+    } else {
+      initUnloadingForTripAndStation(tripId, unloadStationId);
     }
     setSuccessMsg(null);
     setError(null);
@@ -838,6 +833,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                   disabled={!isAdmin}
                   className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded disabled:opacity-75"
                 >
+                  {isAdmin && <option value="" className="bg-white dark:bg-[#18181b]" />}
                   {stations.map((s) => (
                     <option key={s.id} value={s.id} className="bg-white dark:bg-[#18181b]">
                       {s.name} ({s.stationType})
@@ -854,6 +850,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                   onChange={(e) => setLoadForm((p) => ({ ...p, trailerId: e.target.value }))}
                   className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded font-mono"
                 >
+                  <option value="" className="bg-white dark:bg-[#18181b]" />
                   {trailers.map((t) => (
                     <option key={t.id} value={t.id} className="bg-white dark:bg-[#18181b]">
                       {t.plate} ({t.cylinderCount} tubos)
@@ -894,9 +891,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                 onChange={(e) => setTargetTripForRequinteId(e.target.value)}
                 className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded font-mono"
               >
-                <option value="" className="bg-white dark:bg-[#18181b]">
-                  Selecciona remisión y placa...
-                </option>
+                <option value="" className="bg-white dark:bg-[#18181b]" />
                 {activeTrips.map((t) => (
                   <option key={t.id} value={t.id} className="bg-white dark:bg-[#18181b]">
                     #{t.remisionNumber} — {t.trailer.plate} ({t.totalCalculatedLoadedSm3.toFixed(1)} m³ cargados)
@@ -1102,9 +1097,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                   }}
                   className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded font-mono"
                 >
-                  <option value="" className="bg-white dark:bg-[#18181b]">
-                    Selecciona viaje activo...
-                  </option>
+                  <option value="" className="bg-white dark:bg-[#18181b]" />
                   {activeTrips.map((t) => (
                     <option key={t.id} value={t.id} className="bg-white dark:bg-[#18181b]">
                       #{t.remisionNumber} — {t.trailer.plate} ({t.unloadingStops.length} paradas)
@@ -1126,6 +1119,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                   disabled={!isAdmin}
                   className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded disabled:opacity-75"
                 >
+                  {isAdmin && <option value="" className="bg-white dark:bg-[#18181b]" />}
                   {stations.map((s) => (
                     <option key={s.id} value={s.id} className="bg-white dark:bg-[#18181b]">
                       {s.name} ({s.city})

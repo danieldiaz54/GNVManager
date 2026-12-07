@@ -26,7 +26,7 @@ export default function AforoCalculatorModule() {
 
   const [temperatureStr, setTemperatureStr] = useState('');
   const [bankPressures, setBankPressures] = useState<Record<string, string>>({});
-  const [snapshotType, setSnapshotType] = useState<'ADHOC' | 'MIDNIGHT_CUTOFF'>('ADHOC');
+  const [snapshotType, setSnapshotType] = useState<'' | 'ADHOC' | 'MIDNIGHT_CUTOFF'>('');
   const [notes, setNotes] = useState('');
 
   const [result, setResult] = useState<AforoInstantResult | null>(null);
@@ -75,12 +75,10 @@ export default function AforoCalculatorModule() {
         const stList = await StationService.getStations();
         setStations(stList);
 
-        const defaultStation =
-          stList.find((s) => s.stationType === 'HIJA') ?? stList[0] ?? null;
-        if (defaultStation) {
-          setSelectedStationId(defaultStation.id);
-          initializeStationBanks(defaultStation);
-          void loadSnapshots(defaultStation.id);
+        if (!isAdmin && stList.length === 1 && stList[0]) {
+          setSelectedStationId(stList[0].id);
+          initializeStationBanks(stList[0]);
+          void loadSnapshots(stList[0].id);
         }
       } catch (err) {
         console.error(err);
@@ -90,7 +88,7 @@ export default function AforoCalculatorModule() {
       }
     };
     void init();
-  }, [initializeStationBanks, loadSnapshots]);
+  }, [isAdmin, initializeStationBanks, loadSnapshots]);
 
   const handleStationChange = (nextId: string) => {
     setSelectedStationId(nextId);
@@ -98,6 +96,15 @@ export default function AforoCalculatorModule() {
     if (st) {
       initializeStationBanks(st);
       void loadSnapshots(st.id);
+    } else {
+      setBankPressures({});
+      setTemperatureStr('');
+      setNotes('');
+      setSnapshotType('');
+      setResult(null);
+      setSnapshots([]);
+      setSaveMessage(null);
+      setError(null);
     }
   };
 
@@ -124,6 +131,11 @@ export default function AforoCalculatorModule() {
         return;
       }
 
+      if (saveSnapshot && !snapshotType) {
+        setError('Selecciona el tipo de corte antes de guardar.');
+        return;
+      }
+
       const banksPayload = selectedStation.banks.map((b) => {
         const p = parseFloat(bankPressures[b.id] ?? '');
         return {
@@ -144,7 +156,7 @@ export default function AforoCalculatorModule() {
           stationId: selectedStation.id,
           temperatureC: tempVal,
           atmosphericPressureBar: selectedStation.atmosphericPressureBar,
-          snapshotType,
+          snapshotType: snapshotType || 'ADHOC',
           saveSnapshot,
           notes: notes.trim() || null,
           banks: banksPayload,
@@ -188,8 +200,12 @@ export default function AforoCalculatorModule() {
   }, [selectedStation, hasAnyPressure, hasValidTemperature, bankPressures, temperatureStr, runAforoCalculation]);
 
   const handleResetZero = () => {
-    if (!selectedStation) return;
-    initializeStationBanks(selectedStation);
+    if (isAdmin) {
+      handleStationChange('');
+    } else if (selectedStation) {
+      initializeStationBanks(selectedStation);
+      setSnapshotType('');
+    }
   };
 
   return (
@@ -269,6 +285,7 @@ export default function AforoCalculatorModule() {
             disabled={loading || !isAdmin}
             className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] rounded focus:outline-none focus:border-[var(--color-accent)] disabled:opacity-75"
           >
+            {isAdmin && <option value="" className="bg-white dark:bg-[#18181b]" />}
             {stations.map((st) => (
               <option key={st.id} value={st.id} className="bg-white dark:bg-[#18181b]">
                 {st.name} ({st.city} — {st.stationType})
@@ -385,10 +402,11 @@ export default function AforoCalculatorModule() {
                   <select
                     value={snapshotType}
                     onChange={(e) =>
-                      setSnapshotType(e.target.value as 'ADHOC' | 'MIDNIGHT_CUTOFF')
+                      setSnapshotType(e.target.value as '' | 'ADHOC' | 'MIDNIGHT_CUTOFF')
                     }
                     className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] rounded focus:outline-none focus:border-[var(--color-accent)]"
                   >
+                    <option value="" className="bg-white dark:bg-[#18181b]" />
                     <option value="ADHOC" className="bg-white dark:bg-[#18181b]">
                       Verificación física en turno
                     </option>
@@ -412,7 +430,7 @@ export default function AforoCalculatorModule() {
 
               <button
                 type="button"
-                disabled={!hasAnyPressure || !hasValidTemperature || saving}
+                disabled={!hasAnyPressure || !hasValidTemperature || !snapshotType || saving}
                 onClick={() => void runAforoCalculation(true)}
                 className="flex items-center justify-center gap-1.5 px-5 py-2.5 min-h-[40px] text-xs font-semibold bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] disabled:opacity-50 disabled:cursor-not-allowed rounded cursor-pointer w-full lg:w-auto"
               >

@@ -16,6 +16,7 @@ import { TrailerService, TrailerUnitDTO } from '../core/api/trailer.service';
 import { TripService, UatTripDTO } from '../core/api/trip.service';
 import { sanitizeDecimalInput } from '../core/utils/inputSanitizers';
 import { useAuth } from '../context/AuthContext';
+import DatePicker from '../components/DatePicker';
 
 type TripTab = 'list' | 'loading' | 'unloading';
 
@@ -510,11 +511,10 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
               <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-secondary)] mb-1.5">
                 Fecha
               </label>
-              <input
-                type="date"
+              <DatePicker
                 value={dateFilter}
-                onChange={(e) => setDateFilter(e.target.value)}
-                className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] text-[var(--color-text-primary)] rounded font-mono focus:outline-none focus:border-[var(--color-accent)]"
+                onChange={setDateFilter}
+                ariaLabel="Filtrar por fecha"
               />
             </div>
             <div>

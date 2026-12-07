@@ -106,7 +106,6 @@ export interface UatTripDTO {
 
 export interface LoadingEventInput {
   eventType: 'CARGUE_INICIAL' | 'REQUINTE';
-  dispatchTrip?: boolean;
   eventDate?: string | null;
   initialPressureBar: number;
   finalPressureBar: number;

@@ -74,7 +74,6 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
   // Tab 2: Loading / Requinte state
   const [loadingMode, setLoadingMode] = useState<'new' | 'requinte'>('new');
   const [targetTripForRequinteId, setTargetTripForRequinteId] = useState('');
-  const [dispatchTrip, setDispatchTrip] = useState(false);
   const [loadForm, setLoadForm] = useState({
     remisionNumber: '',
     originStationId: '',
@@ -145,8 +144,8 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
     [trips]
   );
 
-  const dispatchedTrips = useMemo(
-    () => trips.filter((t) => t.status === 'DESPACHADO'),
+  const activeForUnloadingTrips = useMemo(
+    () => trips.filter((t) => t.status !== 'CERRADO'),
     [trips]
   );
 
@@ -334,7 +333,6 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
           notes: loadForm.notes.trim() || null,
           initialLoading: {
             eventType: 'CARGUE_INICIAL',
-            dispatchTrip,
             initialPressureBar: pi,
             finalPressureBar: pf,
             initialTempC: ti,
@@ -347,9 +345,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
           },
         });
         setSuccessMsg(
-          dispatchTrip
-            ? `Viaje remisión ${created.remisionNumber} despachado (${created.totalCalculatedLoadedSm3.toFixed(1)} m³ estimados).`
-            : `Viaje remisión ${created.remisionNumber} creado (${created.totalCalculatedLoadedSm3.toFixed(1)} m³ estimados).`
+          `Viaje remisión ${created.remisionNumber} creado (${created.totalCalculatedLoadedSm3.toFixed(1)} m³ estimados).`
         );
       } else {
         if (!targetTripForRequinteId) {
@@ -359,7 +355,6 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
         }
         const updated = await TripService.addLoadingEvent(targetTripForRequinteId, {
           eventType: 'REQUINTE',
-          dispatchTrip,
           initialPressureBar: pi,
           finalPressureBar: pf,
           initialTempC: ti,
@@ -371,13 +366,10 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
           notes: loadForm.notes.trim() || null,
         });
         setSuccessMsg(
-          dispatchTrip
-            ? `Último requinte agregado a remisión ${updated.remisionNumber}. Viaje despachado (${updated.totalCalculatedLoadedSm3.toFixed(1)} m³).`
-            : `Requinte agregado a remisión ${updated.remisionNumber}. Total cargado: ${updated.totalCalculatedLoadedSm3.toFixed(1)} m³.`
+          `Requinte agregado a remisión ${updated.remisionNumber}. Total cargado: ${updated.totalCalculatedLoadedSm3.toFixed(1)} m³.`
         );
       }
 
-      setDispatchTrip(false);
       setTargetTripForRequinteId('');
 
       setLoadForm((prev) => ({
@@ -1125,45 +1117,27 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-[var(--color-border)]">
-            <label className="flex items-center gap-2 text-xs font-semibold text-[var(--color-text-primary)] cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={dispatchTrip}
-                onChange={(e) => setDispatchTrip(e.target.checked)}
-                className="accent-[var(--color-accent)] w-4 h-4"
-              />
-              {loadingMode === 'requinte'
-                ? 'Último requinte (despachar viaje)'
-                : 'Despachar viaje'}
-            </label>
-
-            <div className="flex flex-col-reverse sm:flex-row justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => navigate('/app/viajes')}
-                className="px-4 py-2 text-xs font-semibold border border-[var(--color-border)] bg-[var(--color-surface)] rounded cursor-pointer w-full sm:w-auto"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => void handleSaveLoading()}
-                className="flex items-center justify-center gap-1.5 px-5 py-2.5 min-h-[40px] text-xs font-semibold bg-[var(--color-accent)] text-white rounded cursor-pointer w-full sm:w-auto disabled:opacity-50"
-              >
-                <Check className="w-4 h-4" />
-                {submitting
-                  ? 'Guardando...'
-                  : loadingMode === 'new'
-                  ? dispatchTrip
-                    ? 'Crear y Despachar Viaje'
-                    : 'Crear Viaje y Cargue Inicial'
-                  : dispatchTrip
-                  ? 'Guardar Último Requinte y Despachar'
-                  : 'Guardar Requinte en el Viaje'}
-              </button>
-            </div>
+          <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-3 border-t border-[var(--color-border)]">
+            <button
+              type="button"
+              onClick={() => navigate('/app/viajes')}
+              className="px-4 py-2 text-xs font-semibold border border-[var(--color-border)] bg-[var(--color-surface)] rounded cursor-pointer w-full sm:w-auto"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => void handleSaveLoading()}
+              className="flex items-center justify-center gap-1.5 px-5 py-2.5 min-h-[40px] text-xs font-semibold bg-[var(--color-accent)] text-white rounded cursor-pointer w-full sm:w-auto disabled:opacity-50"
+            >
+              <Check className="w-4 h-4" />
+              {submitting
+                ? 'Guardando...'
+                : loadingMode === 'new'
+                ? 'Crear Viaje y Cargue Inicial'
+                : 'Guardar Requinte en el Viaje'}
+            </button>
           </div>
         </div>
       )}
@@ -1190,7 +1164,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                   className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded font-mono"
                 >
                   <option value="" className="bg-white dark:bg-[#18181b]" />
-                  {dispatchedTrips.map((t) => (
+                  {activeForUnloadingTrips.map((t) => (
                     <option key={t.id} value={t.id} className="bg-white dark:bg-[#18181b]">
                       #{t.remisionNumber} — {t.trailer.plate} ({t.unloadingStops.length} paradas)
                     </option>

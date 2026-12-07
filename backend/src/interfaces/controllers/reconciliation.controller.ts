@@ -5,7 +5,8 @@ import { SaveRackReconciliationUseCase } from '../../application/use-cases/SaveR
 import { UpdateSaleVolumeUseCase } from '../../application/use-cases/UpdateSaleVolume';
 import { GenerateReconciliationReport } from '../../application/use-cases/GenerateReconciliationReport';
 import { PrismaReconciliationRepository } from '../../infrastructure/database/PrismaReconciliationRepository';
-import { DivergenceException, PressureExceededException } from '../../domain/entities/Thermodynamics';
+import { AppHttpError } from '../../domain/exceptions/AppHttpError';
+import { getParamId, handleControllerError, parseBoundedLimit } from './helpers';
 
 const reconciliationSchema = z.object({
   recordType: z.string().optional(),
@@ -19,153 +20,104 @@ const reconciliationSchema = z.object({
   finalPressureBar: z.number().nonnegative(),
   finalTempK: z.number().positive(),
   calculatedMassKg: z.number().nonnegative(),
-  calculatedVolumeSm3: z.number().nonnegative()
+  calculatedVolumeSm3: z.number().nonnegative(),
 });
 
 const rackSaveSchema = z.object({
   parent: reconciliationSchema,
-  positions: z.array(reconciliationSchema).min(1)
+  positions: z.array(reconciliationSchema).min(1),
 });
 
-const manifoldSaveSchema = rackSaveSchema;
-
 export class ReconciliationController {
-  private saveUseCase: SaveReconciliationRecordUseCase;
-  private saveRackUseCase: SaveRackReconciliationUseCase;
-  private updateSaleUseCase: UpdateSaleVolumeUseCase;
-  private generateReportUseCase: GenerateReconciliationReport;
-  private repository: PrismaReconciliationRepository;
-
-  constructor() {
-    this.repository = new PrismaReconciliationRepository();
-    this.saveUseCase = new SaveReconciliationRecordUseCase(this.repository);
-    this.saveRackUseCase = new SaveRackReconciliationUseCase(this.repository);
-    this.updateSaleUseCase = new UpdateSaleVolumeUseCase(this.repository);
-    this.generateReportUseCase = new GenerateReconciliationReport(this.repository);
-  }
+  private readonly repository = new PrismaReconciliationRepository();
+  private readonly saveUseCase = new SaveReconciliationRecordUseCase(this.repository);
+  private readonly saveRackUseCase = new SaveRackReconciliationUseCase(this.repository);
+  private readonly updateSaleUseCase = new UpdateSaleVolumeUseCase(this.repository);
+  private readonly generateReportUseCase = new GenerateReconciliationReport(this.repository);
 
   public saveRecord = async (req: Request, res: Response): Promise<void> => {
     try {
       const validatedData = reconciliationSchema.parse(req.body);
-      const savedRecord = await this.saveUseCase.execute(validatedData as any);
-      
-      res.status(201).json({
-        success: true,
-        data: savedRecord
-      });
+      const savedRecord = await this.saveUseCase.execute(validatedData);
+      res.status(201).json({ success: true, data: savedRecord });
     } catch (error) {
-      if (error instanceof z.ZodError) {
-        res.status(400).json({ success: false, error: 'Datos inválidos', details: error.issues });
-        return;
-      }
-      if (error instanceof DivergenceException || error instanceof PressureExceededException) {
-        res.status(422).json({ success: false, error: error.message });
-        return;
-      }
-      console.error(error);
-      res.status(500).json({ success: false, error: 'Error interno guardando la conciliación' });
+      handleControllerError(res, error, 'Error interno guardando la conciliación');
     }
   };
 
   public saveRackRecord = async (req: Request, res: Response): Promise<void> => {
     try {
       const validatedData = rackSaveSchema.parse(req.body);
-      const savedRecord = await this.saveRackUseCase.execute(validatedData as any);
-      
-      res.status(201).json({
-        success: true,
-        data: savedRecord
-      });
+      const savedRecord = await this.saveRackUseCase.execute(validatedData);
+      res.status(201).json({ success: true, data: savedRecord });
     } catch (error) {
-      if (error instanceof z.ZodError) {
-        res.status(400).json({ success: false, error: 'Datos de rack inválidos', details: error.issues });
-        return;
-      }
-      if (error instanceof DivergenceException || error instanceof PressureExceededException) {
-        res.status(422).json({ success: false, error: error.message });
-        return;
-      }
-      console.error(error);
-      res.status(500).json({ success: false, error: 'Error interno guardando la carga de rack' });
+      handleControllerError(res, error, 'Error interno guardando la carga de rack');
     }
   };
 
-  public saveManifoldRecord = this.saveRackRecord;
-
-  public getHistory = async (_req: Request, res: Response): Promise<void> => {
+  public getHistory = async (req: Request, res: Response): Promise<void> => {
     try {
-      const records = await this.repository.findAll();
-      res.status(200).json({
-        success: true,
-        data: records
-      });
+      const limit = parseBoundedLimit(req.query.limit, 100, 300);
+      const summary = req.query.summary === 'true';
+      const records = await this.repository.findAll({ limit, summary });
+      res.status(200).json({ success: true, data: records });
     } catch (error) {
-      console.error(error);
-      res.status(500).json({ success: false, error: 'Error obteniendo historial' });
+      handleControllerError(res, error, 'Error obteniendo historial');
     }
-  }
+  };
+
+  public getRecordById = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const id = getParamId(req);
+      if (!id) throw new AppHttpError('ID de registro requerido', 400);
+
+      const record = await this.repository.findById(id);
+      if (!record) throw new AppHttpError('Registro de conciliación no encontrado', 404);
+
+      res.status(200).json({ success: true, data: record });
+    } catch (error) {
+      handleControllerError(res, error, 'Error consultando registro de conciliación');
+    }
+  };
 
   public updateSale = async (req: Request, res: Response): Promise<void> => {
     try {
-      const { id } = req.params;
-      if (!id || typeof id !== 'string') {
-        res.status(400).json({ success: false, error: 'ID de registro requerido' });
-        return;
-      }
-      const { saleVolumeSm3 } = z.object({ saleVolumeSm3: z.number().nonnegative() }).parse(req.body);
-      
+      const id = getParamId(req);
+      if (!id) throw new AppHttpError('ID de registro requerido', 400);
+
+      const { saleVolumeSm3 } = z
+        .object({ saleVolumeSm3: z.number().nonnegative() })
+        .parse(req.body);
+
       const updatedRecord = await this.updateSaleUseCase.execute(id, saleVolumeSm3);
-      
-      res.status(200).json({
-        success: true,
-        data: updatedRecord
-      });
+      res.status(200).json({ success: true, data: updatedRecord });
     } catch (error) {
-      if (error instanceof z.ZodError) {
-        res.status(400).json({ success: false, error: 'Datos inválidos', details: error.issues });
-        return;
-      }
-      if (error instanceof Error && error.message.includes('no encontrado')) {
-        res.status(404).json({ success: false, error: error.message });
-        return;
-      }
-      console.error(error);
-      res.status(500).json({ success: false, error: 'Error actualizando venta' });
+      handleControllerError(res, error, 'Error actualizando venta');
     }
   };
+
   public exportRecord = async (req: Request, res: Response): Promise<void> => {
     try {
-      const { id } = req.params;
-      const { format } = req.query; // csv | pdf
+      const id = getParamId(req);
+      const { format } = req.query;
 
-      if (!id || typeof id !== 'string') {
-        res.status(400).json({ success: false, error: 'ID de registro requerido' });
-        return;
-      }
-
+      if (!id) throw new AppHttpError('ID de registro requerido', 400);
       if (format !== 'csv' && format !== 'pdf') {
-        res.status(400).json({ success: false, error: 'Formato inválido. Use csv o pdf.' });
-        return;
+        throw new AppHttpError('Formato inválido. Use csv o pdf.', 400);
       }
 
-      const reportData = await this.generateReportUseCase.execute(id, format as 'csv' | 'pdf');
+      const reportData = await this.generateReportUseCase.execute(id, format);
 
       if (format === 'pdf') {
         res.setHeader('Content-Type', 'application/pdf');
         res.setHeader('Content-Disposition', 'attachment; filename="report.pdf"');
-        res.status(200).send(reportData);
       } else {
         res.setHeader('Content-Type', 'text/csv');
         res.setHeader('Content-Disposition', 'attachment; filename="report.csv"');
-        res.status(200).send(reportData);
       }
+      res.status(200).send(reportData);
     } catch (error) {
-      if (error instanceof Error && error.message.includes('no encontrado')) {
-        res.status(404).json({ success: false, error: error.message });
-        return;
-      }
-      console.error(error);
-      res.status(500).json({ success: false, error: 'Error interno exportando registro' });
+      handleControllerError(res, error, 'Error interno exportando registro');
     }
-  }
+  };
 }

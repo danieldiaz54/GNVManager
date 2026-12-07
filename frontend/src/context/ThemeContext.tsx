@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 type Theme = 'light' | 'dark';
 
@@ -13,7 +13,6 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   // El sistema por defecto SIEMPRE se inicia en modo claro (Light Mode).
   // El modo oscuro únicamente se habilita si el usuario lo activa de forma explícita.
   const [theme, setTheme] = useState<Theme>(() => {
-    // Limpieza de clave heredada que forzaba modo oscuro por defecto
     if (typeof window !== 'undefined') {
       localStorage.removeItem('gnv-theme');
       const savedTheme = localStorage.getItem('gnv-theme-preference');
@@ -34,15 +33,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem('gnv-theme-preference', theme);
   }, [theme]);
 
-  const toggleTheme = () => {
+  const toggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
-  };
+  }, []);
 
-  return (
-    <ThemeContext.Provider value={{ theme, toggleTheme }}>
-      {children}
-    </ThemeContext.Provider>
-  );
+  const value = useMemo<ThemeContextType>(() => ({ theme, toggleTheme }), [theme, toggleTheme]);
+
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
 export function useTheme() {

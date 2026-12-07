@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ShieldAlert, Sun, Moon, Clock } from 'lucide-react';
+import { Sun, Moon } from 'lucide-react';
 import GasFlame from '../components/GasFlame';
 import { Spinner } from '../components/LoadingState';
+import { AlertBanner } from '../components/ui/AlertBanner';
 import { authService } from '../core/api/auth.service';
+import { extractApiError } from '../core/utils/apiError';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 
@@ -18,6 +20,7 @@ export default function Login() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     setIsLoading(true);
     setError('');
     clearSessionNotice();
@@ -27,12 +30,7 @@ export default function Login() {
       login(response);
       navigate('/app/viajes', { replace: true });
     } catch (err: unknown) {
-      const apiErr = err as { response?: { data?: { error?: string; message?: string } } };
-      setError(
-        apiErr.response?.data?.error ||
-          apiErr.response?.data?.message ||
-          'Credenciales inválidas'
-      );
+      setError(extractApiError(err, 'Credenciales inválidas'));
     } finally {
       setIsLoading(false);
     }
@@ -64,18 +62,10 @@ export default function Login() {
 
         <div className="ui-card shadow-none">
           {sessionNotice && !error && (
-            <div className="mb-5 p-3 rounded-md bg-[var(--color-alert-yellow-bg)] border border-[var(--color-alert-yellow-border)] text-[var(--color-alert-yellow-text)] flex items-start gap-2.5 text-xs font-medium">
-              <Clock className="w-4 h-4 shrink-0 mt-0.5" />
-              <p>{sessionNotice}</p>
-            </div>
+            <AlertBanner variant="warning" message={sessionNotice} className="mb-5 font-medium" />
           )}
 
-          {error && (
-            <div className="mb-5 p-3 rounded-md bg-[var(--color-alert-red-bg)] border border-[var(--color-alert-red-border)] text-[var(--color-alert-red-text)] flex items-start gap-2.5 text-xs font-medium">
-              <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
-              <p>{error}</p>
-            </div>
-          )}
+          {error && <AlertBanner variant="error" message={error} className="mb-5 font-medium" />}
 
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
@@ -84,6 +74,7 @@ export default function Login() {
               </label>
               <input
                 type="text"
+                autoFocus
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 className="ui-input text-sm"
@@ -109,7 +100,9 @@ export default function Login() {
             <button
               type="submit"
               disabled={isLoading}
-              className={`w-full mt-2 ui-button text-sm inline-flex items-center justify-center gap-2 ${isLoading ? 'opacity-75 cursor-not-allowed' : ''}`}
+              className={`w-full mt-2 ui-button text-sm inline-flex items-center justify-center gap-2 ${
+                isLoading ? 'opacity-75 cursor-not-allowed' : ''
+              }`}
             >
               {isLoading && <Spinner size="sm" />}
               <span>{isLoading ? 'Autenticando...' : 'Iniciar Sesión'}</span>

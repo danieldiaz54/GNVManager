@@ -49,12 +49,14 @@ export interface CylinderTransferItemResult {
   finalPressureBar: number;
   massKg: number;
   volumeSm3: number;
+  finalVolumeSm3: number;
 }
 
 export interface CylinderBatchTransferResult {
   items: CylinderTransferItemResult[];
   totalMassKg: number;
   totalVolumeSm3: number;
+  totalFinalVolumeSm3: number;
 }
 
 export interface MassConversionResult {

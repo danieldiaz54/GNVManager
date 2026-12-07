@@ -1,17 +1,14 @@
 import { useState, useEffect, useMemo } from 'react';
 import { thermodynamicsService, GasProfileDTO } from '../core/api/thermodynamic.service';
-import { sanitizeDecimalInput } from '../core/utils/inputSanitizers';
-import { LoadingState } from '../components/LoadingState';
-import {
-  Plus,
-  Search,
-  Check,
-  X,
-  AlertCircle,
-  Flame,
-  Edit2,
-  Trash2
-} from 'lucide-react';
+import { extractApiError } from '../core/utils/apiError';
+import { scrollMainTop } from '../core/utils/dom';
+import { LoadingState, Spinner } from '../components/LoadingState';
+import { PageHeader } from '../components/ui/PageHeader';
+import { AlertBanner } from '../components/ui/AlertBanner';
+import { SearchInput } from '../components/ui/SearchInput';
+import { NumericInput } from '../components/ui/NumericInput';
+import { EmptyState } from '../components/ui/EmptyState';
+import { Plus, Check, X, Flame, Edit2, Trash2 } from 'lucide-react';
 
 interface GasProfileFormState {
   name: string;
@@ -33,43 +30,52 @@ export default function GasProfilesModule() {
   const [profiles, setProfiles] = useState<GasProfileDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [isEditing, setIsEditing] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [formData, setFormData] = useState<GasProfileFormState>(EMPTY_FORM);
 
-  const fetchProfiles = async () => {
-    try {
-      setLoading(true);
-      const data = await thermodynamicsService.getGasProfiles();
-      setProfiles(data);
-      setError(null);
-    } catch (err) {
-      setError('Error al consultar las fuentes de gas');
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    fetchProfiles();
+    let active = true;
+    const load = async () => {
+      try {
+        setLoading(true);
+        const data = await thermodynamicsService.getGasProfiles();
+        if (active) {
+          setProfiles(data);
+          setError(null);
+        }
+      } catch (err: unknown) {
+        if (active) setError(extractApiError(err, 'Error al consultar las fuentes de gas.'));
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void load();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const filteredProfiles = useMemo(() => {
-    if (!searchQuery.trim()) return profiles;
-    const q = searchQuery.toLowerCase();
-    return profiles.filter(p => p.name.toLowerCase().includes(q));
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return profiles;
+    return profiles.filter((p) => p.name.toLowerCase().includes(q));
   }, [profiles, searchQuery]);
 
   const handleCreateNew = () => {
     setFormData(EMPTY_FORM);
     setFormError(null);
+    setError(null);
+    setNotice(null);
     setIsCreating(true);
-    setIsEditing(null);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setEditingId(null);
+    scrollMainTop();
   };
 
   const handleEdit = (profile: GasProfileDTO) => {
@@ -78,25 +84,44 @@ export default function GasProfilesModule() {
       molarMass: profile.molarMass ? String(profile.molarMass) : '',
       criticalPressure: profile.criticalPressure ? String(profile.criticalPressure) : '',
       criticalTemperature: profile.criticalTemperature ? String(profile.criticalTemperature) : '',
-      compressibilityFactor: profile.compressibilityFactor ? String(profile.compressibilityFactor) : '',
+      compressibilityFactor: profile.compressibilityFactor
+        ? String(profile.compressibilityFactor)
+        : '',
     });
     setFormError(null);
-    setIsEditing(profile.id);
+    setError(null);
+    setNotice(null);
+    setEditingId(profile.id);
     setIsCreating(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollMainTop();
   };
 
   const handleDelete = async (id: string, name: string) => {
+    if (deletingId) return;
     if (!window.confirm(`¿Estás seguro de que deseas eliminar la fuente de gas "${name}"?`)) return;
+    setError(null);
+    setNotice(null);
+    setDeletingId(id);
     try {
       await thermodynamicsService.deleteGasProfile(id);
-      await fetchProfiles();
-    } catch {
-      alert('No se pudo eliminar la fuente de gas. Puede que esté en uso en operaciones registradas.');
+      setProfiles((prev) => prev.filter((p) => p.id !== id));
+      setNotice(`Fuente de gas "${name}" eliminada.`);
+    } catch (err: unknown) {
+      setError(
+        extractApiError(
+          err,
+          'No se pudo eliminar la fuente de gas. Puede estar en uso en operaciones registradas.'
+        )
+      );
+    } finally {
+      setDeletingId(null);
     }
   };
 
-  const handleSave = async () => {
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (saving) return;
+
     const trimmedName = formData.name.trim();
     const molarMass = parseFloat(formData.molarMass);
     const criticalPressure = parseFloat(formData.criticalPressure);
@@ -108,9 +133,12 @@ export default function GasProfilesModule() {
       return;
     }
     if (
-      !Number.isFinite(molarMass) || molarMass <= 0 ||
-      !Number.isFinite(criticalPressure) || criticalPressure <= 0 ||
-      !Number.isFinite(criticalTemperature) || criticalTemperature <= 0
+      !Number.isFinite(molarMass) ||
+      molarMass <= 0 ||
+      !Number.isFinite(criticalPressure) ||
+      criticalPressure <= 0 ||
+      !Number.isFinite(criticalTemperature) ||
+      criticalTemperature <= 0
     ) {
       setFormError('Masa molar, presión crítica y temperatura crítica deben ser mayores a 0.');
       return;
@@ -125,25 +153,31 @@ export default function GasProfilesModule() {
     };
 
     try {
+      setSaving(true);
       setFormError(null);
+      setError(null);
       if (isCreating) {
-        await thermodynamicsService.createGasProfile(payload);
-      } else if (isEditing) {
-        await thermodynamicsService.updateGasProfile(isEditing, payload);
+        const created = await thermodynamicsService.createGasProfile(payload);
+        setProfiles((prev) => [created, ...prev]);
+        setNotice(`Fuente de gas "${created.name}" registrada.`);
+      } else if (editingId) {
+        const updated = await thermodynamicsService.updateGasProfile(editingId, payload);
+        setProfiles((prev) => prev.map((p) => (p.id === editingId ? updated : p)));
+        setNotice(`Fuente de gas "${updated.name}" actualizada.`);
       }
       setIsCreating(false);
-      setIsEditing(null);
-      await fetchProfiles();
+      setEditingId(null);
     } catch (err: unknown) {
-      const apiErr = err as { response?: { data?: { error?: string } } };
-      setFormError(apiErr.response?.data?.error || 'Error al guardar la fuente de gas');
+      setFormError(extractApiError(err, 'Error al guardar la fuente de gas.'));
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleCancel = () => {
     setFormError(null);
     setIsCreating(false);
-    setIsEditing(null);
+    setEditingId(null);
   };
 
   const renderNumberInput = (
@@ -155,183 +189,142 @@ export default function GasProfilesModule() {
       <label className="block text-[11px] font-bold text-[var(--color-text-secondary)] uppercase tracking-wider mb-1.5">
         {label} {required && <span className="text-[var(--color-accent)]">*</span>}
       </label>
-      <input
-        type="text"
-        inputMode="decimal"
+      <NumericInput
         value={formData[field]}
-        onFocus={(e) => e.target.select()}
-        onChange={(e) => {
-          const sanitized = sanitizeDecimalInput(e.target.value);
-          setFormData(prev => ({
-            ...prev,
-            [field]: sanitized,
-          }));
-        }}
-        className="w-full h-9 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] font-mono text-[var(--color-text-primary)] rounded focus:outline-none focus:border-[var(--color-accent)]"
+        onChange={(val) => setFormData((prev) => ({ ...prev, [field]: val }))}
+        ariaLabel={label}
       />
     </div>
   );
 
-  const renderForm = () => (
-    <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg p-6 space-y-6 shadow-xs mb-6">
-      <div className="flex items-center justify-between pb-4 border-b border-[var(--color-border)]">
-        <h3 className="text-base font-sans font-semibold text-[var(--color-text-primary)]">
-          {isCreating ? 'Registrar Nueva Fuente de Gas' : 'Editar Fuente de Gas'}
-        </h3>
-        <button
-          type="button"
-          onClick={handleCancel}
-          className="p-1 rounded text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
-        >
-          <X className="w-5 h-5" />
-        </button>
-      </div>
-
-      {formError && (
-        <div className="p-3 bg-[var(--color-alert-red-bg)] border border-[var(--color-alert-red-border)] text-[var(--color-alert-red-text)] rounded-md flex items-center gap-2 text-xs font-bold">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{formError}</span>
-        </div>
-      )}
-
-      <div className="space-y-6">
-        <div>
-          <h4 className="text-xs font-bold text-[var(--color-text-primary)] uppercase tracking-wider mb-3 pb-1 border-b border-[var(--color-border)]">
-            Parámetros de Cálculo Directo
-          </h4>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            <div className="sm:col-span-2 lg:col-span-1">
-              <label className="block text-[11px] font-bold text-[var(--color-text-secondary)] uppercase tracking-wider mb-1.5">
-                Nombre de la Fuente <span className="text-[var(--color-accent)]">*</span>
-              </label>
-              <input
-                type="text"
-                value={formData.name}
-                onChange={(e) => {
-                  const nextName = e.target.value;
-                  setFormData(prev => ({ ...prev, name: nextName }));
-                }}
-                className="w-full h-9 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] font-sans text-[var(--color-text-primary)] rounded focus:outline-none focus:border-[var(--color-accent)]"
-              />
-            </div>
-            {renderNumberInput('Masa Molar (g/mol)', 'molarMass', true)}
-            {renderNumberInput('Presión Crítica (bar)', 'criticalPressure', true)}
-            {renderNumberInput('Temp. Crítica (K)', 'criticalTemperature', true)}
-            {renderNumberInput('Factor Z Estándar', 'compressibilityFactor', false)}
-          </div>
-        </div>
-      </div>
-
-      <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 pt-4 border-t border-[var(--color-border)]">
-        <button
-          type="button"
-          onClick={handleCancel}
-          className="px-4 py-2 text-xs font-bold border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)] rounded cursor-pointer w-full sm:w-auto"
-        >
-          Cancelar
-        </button>
-        <button
-          type="button"
-          onClick={handleSave}
-          className="flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] rounded cursor-pointer transition-colors shadow-xs w-full sm:w-auto"
-        >
-          <Check className="w-4 h-4" />
-          Guardar Fuente de Gas
-        </button>
-      </div>
-    </div>
-  );
+  const isFormOpen = isCreating || Boolean(editingId);
 
   return (
     <div className="w-full space-y-6 py-4 px-2 sm:px-4 font-sans">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-5 border-b border-[var(--color-border)] gap-4">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-lg bg-[var(--color-canvas)] border border-[var(--color-border)] text-[var(--color-accent)]">
-            <Flame className="w-5 h-5 text-[var(--color-accent)] stroke-[1.8px]" />
-          </div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl sm:text-2xl font-sans font-semibold text-[var(--color-text-primary)] tracking-tight">
-              Fuentes de Gas
-            </h1>
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--color-canvas)] border border-[var(--color-border)] text-[var(--color-text-secondary)] font-bold">
-              {profiles.length} Fuentes Registradas
-            </span>
-          </div>
-        </div>
+      <PageHeader
+        title="Fuentes de Gas"
+        icon={Flame}
+        count={profiles.length}
+        actions={
+          !isFormOpen ? (
+            <button
+              type="button"
+              onClick={handleCreateNew}
+              className="flex items-center justify-center gap-1.5 px-4 py-2 min-h-[40px] text-xs font-semibold bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] rounded-md cursor-pointer transition-colors w-full sm:w-auto shadow-xs"
+            >
+              <Plus className="w-4 h-4 stroke-[2px]" />
+              Nueva Fuente de Gas
+            </button>
+          ) : undefined
+        }
+      />
 
-        {!isCreating && !isEditing && (
-          <button
-            type="button"
-            onClick={handleCreateNew}
-            className="flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] rounded-md cursor-pointer transition-colors w-full sm:w-auto shadow-xs"
-          >
-            <Plus className="w-4 h-4 stroke-[2px]" />
-            Nueva Fuente de Gas
-          </button>
-        )}
-      </div>
+      {error && <AlertBanner variant="error" message={error} />}
+      {notice && <AlertBanner variant="success" message={notice} />}
 
-      {error && (
-        <div className="p-3 bg-[var(--color-alert-red-bg)] border border-[var(--color-alert-red-border)] text-[var(--color-alert-red-text)] rounded-md flex items-center gap-2 text-xs font-bold">
-          <AlertCircle className="w-4 h-4" />
-          {error}
-        </div>
+      {isFormOpen && (
+        <form
+          onSubmit={handleSave}
+          className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg p-6 space-y-6 shadow-xs"
+        >
+          <div className="flex items-center justify-between pb-4 border-b border-[var(--color-border)]">
+            <h3 className="text-base font-sans font-semibold text-[var(--color-text-primary)]">
+              {isCreating ? 'Registrar Nueva Fuente de Gas' : 'Editar Fuente de Gas'}
+            </h3>
+            <button
+              type="button"
+              onClick={handleCancel}
+              className="p-1 rounded text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {formError && <AlertBanner variant="error" message={formError} />}
+
+          <div>
+            <h4 className="text-xs font-bold text-[var(--color-text-primary)] uppercase tracking-wider mb-3 pb-1 border-b border-[var(--color-border)]">
+              Parámetros de Cálculo Directo
+            </h4>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="sm:col-span-2 lg:col-span-1">
+                <label className="block text-[11px] font-bold text-[var(--color-text-secondary)] uppercase tracking-wider mb-1.5">
+                  Nombre de la Fuente <span className="text-[var(--color-accent)]">*</span>
+                </label>
+                <input
+                  type="text"
+                  autoFocus
+                  value={formData.name}
+                  onChange={(e) => setFormData((prev) => ({ ...prev, name: e.target.value }))}
+                  className="w-full h-9 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] font-sans text-[var(--color-text-primary)] rounded focus:outline-none focus:border-[var(--color-accent)]"
+                />
+              </div>
+              {renderNumberInput('Masa Molar (g/mol)', 'molarMass', true)}
+              {renderNumberInput('Presión Crítica (bar)', 'criticalPressure', true)}
+              {renderNumberInput('Temp. Crítica (K)', 'criticalTemperature', true)}
+              {renderNumberInput('Factor Z Estándar', 'compressibilityFactor', false)}
+            </div>
+          </div>
+
+          <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 pt-4 border-t border-[var(--color-border)]">
+            <button
+              type="button"
+              onClick={handleCancel}
+              className="px-4 py-2 min-h-[40px] text-xs font-bold border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)] rounded cursor-pointer w-full sm:w-auto"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="flex items-center justify-center gap-1.5 px-4 py-2 min-h-[40px] text-xs font-semibold bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] rounded cursor-pointer transition-colors shadow-xs w-full sm:w-auto disabled:opacity-50"
+            >
+              {saving ? <Spinner size="xs" /> : <Check className="w-4 h-4" />}
+              {saving ? 'Guardando...' : 'Guardar Fuente de Gas'}
+            </button>
+          </div>
+        </form>
       )}
 
-      {(isCreating || isEditing) && renderForm()}
-
-      {!isCreating && !isEditing && (
+      {!isFormOpen && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--color-border)] pb-3">
           <div className="flex items-center gap-2">
             <span className="text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider">
-              Listado de Fuentes Existentes
+              Listado de Fuentes
             </span>
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--color-canvas)] border border-[var(--color-border)] text-[var(--color-text-primary)] font-bold">
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--color-canvas)] border border-[var(--color-border)] text-[var(--color-text-primary)] font-bold tabular-nums">
               {filteredProfiles.length} {filteredProfiles.length === 1 ? 'fuente' : 'fuentes'}
             </span>
           </div>
 
-          <div className="relative w-full sm:w-64">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--color-text-secondary)]" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="Buscar fuente de gas"
-              className="w-full h-8 pl-8 pr-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded font-mono text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-accent)]"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            )}
-          </div>
+          <SearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            ariaLabel="Buscar fuente de gas"
+            className="w-full sm:w-64"
+          />
         </div>
       )}
 
-      {!isCreating && !isEditing && (
+      {!isFormOpen && (
         <div>
           {loading ? (
             <LoadingState variant="panel" label="Cargando fuentes de gas..." />
           ) : profiles.length === 0 ? (
-            <div className="py-16 text-center text-[var(--color-text-secondary)] text-xs border border-dashed border-[var(--color-border)] rounded-md bg-[var(--color-canvas)] font-mono">
-              No hay fuentes de gas registradas en el sistema. Haz clic en "Nueva Fuente de Gas" para registrar una.
-            </div>
+            <EmptyState message="No hay fuentes de gas registradas en el sistema." />
           ) : filteredProfiles.length === 0 ? (
-            <div className="py-16 text-center text-[var(--color-text-secondary)] text-xs border border-dashed border-[var(--color-border)] rounded-md bg-[var(--color-canvas)] font-mono space-y-2">
-              <p>No se encontraron fuentes de gas coincidentes con "{searchQuery}".</p>
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="text-xs text-[var(--color-accent)] font-semibold hover:underline cursor-pointer"
-              >
-                Limpiar búsqueda
-              </button>
-            </div>
+            <EmptyState
+              message={`No se encontraron fuentes de gas coincidentes con "${searchQuery}".`}
+              action={
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="text-xs text-[var(--color-accent)] font-semibold hover:underline cursor-pointer"
+                >
+                  Limpiar búsqueda
+                </button>
+              }
+            />
           ) : (
             <div className="w-full overflow-x-auto rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xs">
               <table className="w-full text-left border-collapse text-xs font-sans">
@@ -345,57 +338,62 @@ export default function GasProfilesModule() {
                     <th className="py-3 px-5 font-bold text-center w-24">Acciones</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[var(--color-border)] font-mono">
-                  {filteredProfiles.map(profile => (
-                    <tr
-                      key={profile.id}
-                      className="hover:bg-[var(--color-surface-hover)] transition-colors"
-                    >
-                      <td className="py-3.5 px-5 font-sans font-medium text-sm text-[var(--color-text-primary)]">
-                        <div className="flex items-center gap-2">
-                          <Flame className="w-4 h-4 text-[var(--color-accent)] shrink-0" />
-                          <span>{profile.name}</span>
-                        </div>
-                      </td>
-
-                      <td className="py-3.5 px-4 text-right font-bold text-[var(--color-text-primary)]">
-                        {profile.molarMass.toFixed(4)}
-                      </td>
-
-                      <td className="py-3.5 px-4 text-right text-[var(--color-text-secondary)]">
-                        {profile.criticalPressure.toFixed(2)}
-                      </td>
-
-                      <td className="py-3.5 px-4 text-right text-[var(--color-text-secondary)]">
-                        {profile.criticalTemperature.toFixed(2)}
-                      </td>
-
-                      <td className="py-3.5 px-4 text-right text-[var(--color-accent)] font-semibold">
-                        {profile.compressibilityFactor ? profile.compressibilityFactor.toFixed(6) : 'Automático'}
-                      </td>
-
-                      <td className="py-3.5 px-5 text-center">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleEdit(profile)}
-                            className="p-1.5 rounded text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-canvas)] transition-colors cursor-pointer"
-                            title="Editar Fuente de Gas"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(profile.id, profile.name)}
-                            className="p-1.5 rounded text-[var(--color-alert-red-text)] hover:bg-[var(--color-alert-red-bg)] transition-colors cursor-pointer"
-                            title="Eliminar Fuente de Gas"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                <tbody className="divide-y divide-[var(--color-border)] font-mono tabular-nums">
+                  {filteredProfiles.map((profile) => {
+                    const isDeletingThis = deletingId === profile.id;
+                    return (
+                      <tr
+                        key={profile.id}
+                        className="hover:bg-[var(--color-surface-hover)] transition-colors"
+                      >
+                        <td className="py-3.5 px-5 font-sans font-medium text-sm text-[var(--color-text-primary)] whitespace-nowrap">
+                          <div className="flex items-center gap-2">
+                            <Flame className="w-4 h-4 text-[var(--color-accent)] shrink-0" />
+                            <span>{profile.name}</span>
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 text-right font-bold text-[var(--color-text-primary)] whitespace-nowrap">
+                          {profile.molarMass.toFixed(4)}
+                        </td>
+                        <td className="py-3.5 px-4 text-right text-[var(--color-text-secondary)] whitespace-nowrap">
+                          {profile.criticalPressure.toFixed(2)}
+                        </td>
+                        <td className="py-3.5 px-4 text-right text-[var(--color-text-secondary)] whitespace-nowrap">
+                          {profile.criticalTemperature.toFixed(2)}
+                        </td>
+                        <td className="py-3.5 px-4 text-right text-[var(--color-accent)] font-semibold whitespace-nowrap">
+                          {profile.compressibilityFactor
+                            ? profile.compressibilityFactor.toFixed(6)
+                            : 'Automático'}
+                        </td>
+                        <td className="py-3.5 px-5 text-center whitespace-nowrap">
+                          <div className="flex items-center justify-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleEdit(profile)}
+                              className="p-1.5 rounded text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-canvas)] transition-colors cursor-pointer"
+                              title="Editar Fuente de Gas"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingId !== null}
+                              onClick={() => void handleDelete(profile.id, profile.name)}
+                              className="p-1.5 rounded text-[var(--color-alert-red-text)] hover:bg-[var(--color-alert-red-bg)] transition-colors cursor-pointer disabled:opacity-50"
+                              title="Eliminar Fuente de Gas"
+                            >
+                              {isDeletingThis ? (
+                                <Spinner size="xs" />
+                              ) : (
+                                <Trash2 className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

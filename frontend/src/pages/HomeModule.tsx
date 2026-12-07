@@ -1,12 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Gauge, Truck, Building2, Database, Box, Users } from 'lucide-react';
 import { thermodynamicsService } from '../core/api/thermodynamic.service';
 import { StorageService } from '../core/api/storage.service';
 import { StationService } from '../core/api/station.service';
 import { TripService } from '../core/api/trip.service';
+import { formatUserDisplayName } from '../core/utils/formatters';
 import { useAuth } from '../context/AuthContext';
 import { Spinner } from '../components/LoadingState';
+
+function getTimeGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Buenos días';
+  if (hour < 19) return 'Buenas tardes';
+  return 'Buenas noches';
+}
 
 export default function HomeModule() {
   const [profileCount, setProfileCount] = useState<number>(0);
@@ -22,11 +30,13 @@ export default function HomeModule() {
   } = useAuth();
 
   useEffect(() => {
+    const controller = new AbortController();
     let mounted = true;
+
     const tasks: Promise<unknown>[] = [
-      TripService.getTrips()
+      TripService.getTrips({ forUnloading: true }, controller.signal)
         .then((res) => {
-          if (mounted) setActiveTripCount(res.filter((t) => t.status !== 'CERRADO').length);
+          if (mounted) setActiveTripCount(res.length);
         })
         .catch(() => {
           if (mounted) setActiveTripCount(0);
@@ -55,7 +65,7 @@ export default function HomeModule() {
 
     if (canViewStationsAndFleet) {
       tasks.push(
-        StationService.getStations()
+        StationService.getStationsSummary()
           .then((res) => {
             if (mounted) setStationCount(res.length);
           })
@@ -71,87 +81,100 @@ export default function HomeModule() {
 
     return () => {
       mounted = false;
+      controller.abort();
     };
   }, [canManageGasAndStorage, canViewStationsAndFleet]);
 
-  const timeGreeting = () => {
-    const hour = new Date().getHours();
-    if (hour < 12) return 'Buenos días';
-    if (hour < 19) return 'Buenas tardes';
-    return 'Buenas noches';
-  };
+  const displayName = formatUserDisplayName(user?.fullName, user?.username);
 
-  const displayName =
-    user?.fullName ||
-    (user?.username ? user.username.charAt(0).toUpperCase() + user.username.slice(1).replace('_', ' ') : 'Operador');
+  const modules = useMemo(() => {
+    const core = [
+      {
+        to: '/app/viajes',
+        title: 'Viajes',
+        description:
+          'Cargue con requinte unificado en estación madre y descargue llave por llave en estaciones.',
+        meta: `${activeTripCount} ${activeTripCount === 1 ? 'viaje abierto' : 'viajes abiertos'}`,
+        icon: Truck,
+      },
+      {
+        to: '/app/aforo',
+        title: 'Cálculo de Aforo',
+        description:
+          'Cálculo instantáneo de inventario por manómetros, temperatura y corte diario.',
+        meta: user?.stationName || 'En sitio',
+        icon: Gauge,
+      },
+    ];
 
-  const coreModules = [
-    {
-      to: '/app/viajes',
-      title: 'Viajes',
-      description: 'Cargue con requinte unificado en estación madre y descargue llave por llave en estaciones.',
-      meta: `${activeTripCount} ${activeTripCount === 1 ? 'viaje abierto' : 'viajes abiertos'}`,
-      icon: Truck,
-    },
-    {
-      to: '/app/aforo',
-      title: 'Cálculo de Aforo',
-      description: 'Cálculo instantáneo de inventario por manómetros, temperatura y corte diario.',
-      meta: user?.stationName || 'En sitio',
-      icon: Gauge,
-    },
-  ];
+    const admin = [
+      ...(canViewStationsAndFleet
+        ? [
+            {
+              to: '/app/estaciones',
+              title: 'Estaciones',
+              description:
+                'Administración de estaciones madre/hijas y sus baterías físicas ordenadas.',
+              meta: `${stationCount} ${stationCount === 1 ? 'estación' : 'estaciones'}`,
+              icon: Building2,
+            },
+            {
+              to: '/app/flota',
+              title: 'Flota UAT',
+              description: 'Registro de placas de tráileres, tubos y capacidades de transporte.',
+              meta: 'Tráileres',
+              icon: Truck,
+            },
+          ]
+        : []),
+      ...(canManageGasAndStorage
+        ? [
+            {
+              to: '/app/gas-profiles',
+              title: 'Fuentes de Gas',
+              description: 'Catálogo de fuentes de suministro y parámetros físicos de cálculo.',
+              meta: `${profileCount} ${profileCount === 1 ? 'fuente' : 'fuentes'}`,
+              icon: Database,
+            },
+            {
+              to: '/app/storage-modules',
+              title: 'Almacenamientos',
+              description: 'Fichas técnicas de cascadas estacionarias y módulos de transporte.',
+              meta: `${storageCount} ${storageCount === 1 ? 'equipo' : 'equipos'}`,
+              icon: Box,
+            },
+          ]
+        : []),
+      ...(canManageUsers
+        ? [
+            {
+              to: '/app/usuarios',
+              title: 'Usuarios y Accesos',
+              description: 'Gestión de administradores y usuarios asignados por estación.',
+              meta: 'Control de accesos',
+              icon: Users,
+            },
+          ]
+        : []),
+    ];
 
-  const adminModules = [
-    {
-      to: '/app/estaciones',
-      title: 'Estaciones',
-      description: 'Administración de estaciones madre/hijas y sus baterías físicas ordenadas.',
-      meta: `${stationCount} ${stationCount === 1 ? 'estación' : 'estaciones'}`,
-      icon: Building2,
-    },
-    {
-      to: '/app/flota',
-      title: 'Flota UAT',
-      description: 'Registro de placas de tráileres, tubos y capacidades de transporte.',
-      meta: 'Tráileres',
-      icon: Truck,
-    },
-    {
-      to: '/app/gas-profiles',
-      title: 'Fuentes de Gas',
-      description: 'Catálogo de fuentes de suministro y parámetros físicos de cálculo.',
-      meta: `${profileCount} ${profileCount === 1 ? 'fuente' : 'fuentes'}`,
-      icon: Database,
-    },
-    {
-      to: '/app/storage-modules',
-      title: 'Almacenamientos',
-      description: 'Fichas técnicas de cascadas estacionarias y módulos de transporte.',
-      meta: `${storageCount} ${storageCount === 1 ? 'equipo' : 'equipos'}`,
-      icon: Box,
-    },
-    {
-      to: '/app/usuarios',
-      title: 'Usuarios y Accesos',
-      description: 'Gestión de administradores y usuarios asignados por estación.',
-      meta: 'Control RBAC',
-      icon: Users,
-    },
-  ];
-
-  const modules = [
-    ...coreModules,
-    ...(canViewStationsAndFleet ? adminModules.slice(0, 2) : []),
-    ...(canManageGasAndStorage ? adminModules.slice(2, 4) : []),
-    ...(canManageUsers ? adminModules.slice(4, 5) : []),
-  ];
+    return [...core, ...admin];
+  }, [
+    activeTripCount,
+    user?.stationName,
+    canViewStationsAndFleet,
+    stationCount,
+    canManageGasAndStorage,
+    profileCount,
+    storageCount,
+    canManageUsers,
+  ]);
 
   return (
     <div className="w-full max-w-5xl mx-auto space-y-6 py-4 sm:py-6 px-2 sm:px-4 font-sans">
       <div className="pb-4 border-b border-[var(--color-border)]">
         <h1 className="text-xl sm:text-2xl font-sans font-semibold text-[var(--color-text-primary)] tracking-tight">
-          {timeGreeting()}, {displayName}
+          {getTimeGreeting()}, {displayName}
         </h1>
         <p className="text-xs sm:text-sm text-[var(--color-text-secondary)] mt-1">
           Operación de estaciones, trazabilidad de viajes UAT y control de inventario físico
@@ -189,11 +212,13 @@ export default function HomeModule() {
 
                 <div className="flex items-center justify-between sm:justify-end gap-5 shrink-0 pl-11 sm:pl-0">
                   <span className="text-xs font-mono text-[var(--color-text-secondary)] tabular-nums inline-flex items-center gap-1.5">
-                    {loadingCounts ? <Spinner size="xs" className="text-[var(--color-accent)]" /> : mod.meta}
+                    {loadingCounts ? (
+                      <Spinner size="xs" className="text-[var(--color-accent)]" />
+                    ) : (
+                      mod.meta
+                    )}
                   </span>
-                  <span className="text-xs font-semibold text-[var(--color-accent)]">
-                    Abrir
-                  </span>
+                  <span className="text-xs font-semibold text-[var(--color-accent)]">Abrir</span>
                 </div>
               </Link>
             );

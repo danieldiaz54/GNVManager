@@ -5,12 +5,15 @@ import {
   AuthenticatedRequest,
   isSuperAdminRole,
 } from '../../infrastructure/webserver/middlewares/auth.middleware';
+import { AppHttpError } from '../../domain/exceptions/AppHttpError';
+import { accessPolicyService } from '../../application/services/AccessPolicyService';
 import {
+  classifySessionStatus,
   IDLE_TIMEOUT_MS,
   normalizeRole,
   sessionService,
 } from '../../application/services/SessionService';
-import { getParamId, handleControllerError, prisma } from './helpers';
+import { getParamId, handleControllerError, parseBoundedLimit, prisma } from './helpers';
 
 const createUserSchema = z.object({
   username: z.string().trim().min(3, 'El usuario debe tener al menos 3 caracteres').max(50),
@@ -43,75 +46,59 @@ const userSelect = {
   station: {
     select: { id: true, name: true, city: true, stationType: true },
   },
-};
-
-function isSessionCurrentlyActive(
-  s: { revokedAt: Date | null; expiresAt: Date; lastActivityAt: Date },
-  nowMs: number
-): boolean {
-  if (s.revokedAt) return false;
-  if (nowMs >= s.expiresAt.getTime()) return false;
-  if (nowMs - s.lastActivityAt.getTime() >= IDLE_TIMEOUT_MS) return false;
-  return true;
-}
-
-function canManageTargetUser(actorRole: string | undefined, targetRole: string): boolean {
-  const targetNormalized = normalizeRole(targetRole);
-  if (isSuperAdminRole(actorRole)) {
-    return true;
-  }
-  // ADMIN (Gerencia) solo puede ver y gestionar OPERATOR (nunca SUPER_ADMIN ni ADMIN)
-  return targetNormalized === 'OPERATOR';
-}
+} as const;
 
 export const userController = {
   async getUsers(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const superAdmin = isSuperAdminRole(req.user?.role);
       const where = superAdmin ? {} : { role: { in: ['OPERATOR', 'STATION_USER'] } };
+      const take = parseBoundedLimit(req.query.limit, 200, 500);
 
       const now = new Date();
-      const nowMs = now.getTime();
+      const idleCutoff = new Date(now.getTime() - IDLE_TIMEOUT_MS);
 
+      // SQL _count exacto de sesiones activas + solo la última sesión (take: 1) en lugar de traer 10 sesiones por usuario
       const users = await prisma.user.findMany({
         where,
+        take,
         orderBy: [{ role: 'asc' }, { username: 'asc' }],
         select: {
           ...userSelect,
+          _count: {
+            select: {
+              sessions: {
+                where: {
+                  revokedAt: null,
+                  expiresAt: { gt: now },
+                  lastActivityAt: { gt: idleCutoff },
+                },
+              },
+            },
+          },
           sessions: {
             orderBy: { lastActivityAt: 'desc' },
-            take: 10,
-            select: {
-              id: true,
-              revokedAt: true,
-              expiresAt: true,
-              lastActivityAt: true,
-            },
+            take: 1,
+            select: { lastActivityAt: true },
           },
         },
       });
 
-      const enriched = users.map((u) => {
-        const activeSessionsCount = u.sessions.filter((s) =>
-          isSessionCurrentlyActive(s, nowMs)
-        ).length;
-        const latestSession = u.sessions[0] ?? null;
-        return {
-          id: u.id,
-          username: u.username,
-          fullName: u.fullName,
-          role: normalizeRole(u.role),
-          stationId: u.stationId,
-          authProvider: u.authProvider,
-          active: u.active,
-          lastLoginAt: u.lastLoginAt,
-          lastActivityAt: latestSession?.lastActivityAt ?? u.lastLoginAt ?? null,
-          passwordUpdatedAt: u.passwordUpdatedAt,
-          createdAt: u.createdAt,
-          station: u.station,
-          activeSessionsCount,
-        };
-      });
+      const enriched = users.map((u) => ({
+        id: u.id,
+        username: u.username,
+        fullName: u.fullName,
+        role: normalizeRole(u.role),
+        stationId: u.stationId,
+        authProvider: u.authProvider,
+        active: u.active,
+        lastLoginAt: u.lastLoginAt,
+        lastActivityAt: u.sessions[0]?.lastActivityAt ?? u.lastLoginAt ?? null,
+        passwordUpdatedAt: u.passwordUpdatedAt,
+        createdAt: u.createdAt,
+        station: u.station,
+        activeSessionsCount: u._count.sessions,
+      }));
 
       res.status(200).json({ success: true, data: enriched });
     } catch (error) {
@@ -122,26 +109,19 @@ export const userController = {
   async getUserSessions(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const id = getParamId(req);
-      if (!id) {
-        res.status(400).json({ success: false, error: 'ID inválido' });
-        return;
-      }
+      if (!id) throw new AppHttpError('ID inválido', 400);
 
       const target = await prisma.user.findUnique({
         where: { id },
-        select: { id: true, role: true, username: true },
+        select: { id: true, role: true },
       });
-      if (!target) {
-        res.status(404).json({ success: false, error: 'Usuario no encontrado' });
-        return;
-      }
-      if (!canManageTargetUser(req.user?.role, target.role)) {
-        res.status(403).json({
-          success: false,
-          error: 'No tienes permisos para consultar las sesiones de este usuario.',
-        });
-        return;
-      }
+      if (!target) throw new AppHttpError('Usuario no encontrado', 404);
+
+      accessPolicyService.assertCanManageTargetUser(
+        req.user?.role,
+        target.role,
+        'No tienes permisos para consultar las sesiones de este usuario.'
+      );
 
       const sessions = await prisma.userSession.findMany({
         where: { userId: id },
@@ -160,27 +140,10 @@ export const userController = {
       });
 
       const nowMs = Date.now();
-      const formatted = sessions.map((s) => {
-        const isActive = isSessionCurrentlyActive(s, nowMs);
-        let status: 'ACTIVA' | 'EXPIRADA' | 'REVOCADA' = 'ACTIVA';
-        let effectiveReason = s.revokeReason;
-        if (s.revokedAt) {
-          status =
-            s.revokeReason === 'IDLE_TIMEOUT' || s.revokeReason === 'ABSOLUTE_TIMEOUT'
-              ? 'EXPIRADA'
-              : 'REVOCADA';
-        } else if (!isActive) {
-          status = 'EXPIRADA';
-          effectiveReason =
-            nowMs >= s.expiresAt.getTime() ? 'ABSOLUTE_TIMEOUT' : 'IDLE_TIMEOUT';
-        }
-        return {
-          ...s,
-          isActive,
-          status,
-          revokeReason: effectiveReason,
-        };
-      });
+      const formatted = sessions.map((s) => ({
+        ...s,
+        ...classifySessionStatus(s, nowMs),
+      }));
 
       res.status(200).json({ success: true, data: formatted });
     } catch (error) {
@@ -192,34 +155,28 @@ export const userController = {
     try {
       const id = getParamId(req, 'id');
       const sessionId = getParamId(req, 'sessionId');
-      if (!id || !sessionId) {
-        res.status(400).json({ success: false, error: 'Parámetros inválidos' });
-        return;
-      }
+      if (!id || !sessionId) throw new AppHttpError('Parámetros inválidos', 400);
 
-      const target = await prisma.user.findUnique({ where: { id }, select: { id: true, role: true } });
-      if (!target) {
-        res.status(404).json({ success: false, error: 'Usuario no encontrado' });
-        return;
-      }
-      if (!canManageTargetUser(req.user?.role, target.role)) {
-        res.status(403).json({
-          success: false,
-          error: 'No tienes permisos para revocar sesiones de este usuario.',
-        });
-        return;
-      }
+      const target = await prisma.user.findUnique({
+        where: { id },
+        select: { id: true, role: true },
+      });
+      if (!target) throw new AppHttpError('Usuario no encontrado', 404);
+
+      accessPolicyService.assertCanManageTargetUser(
+        req.user?.role,
+        target.role,
+        'No tienes permisos para revocar sesiones de este usuario.'
+      );
 
       const session = await prisma.userSession.findFirst({
         where: { id: sessionId, userId: id },
+        select: { id: true },
       });
-      if (!session) {
-        res.status(404).json({ success: false, error: 'Sesión no encontrada' });
-        return;
-      }
+      if (!session) throw new AppHttpError('Sesión no encontrada', 404);
 
       await sessionService.revokeSessionById(sessionId, 'ADMIN_REVOKED');
-      res.status(200).json({ success: true, message: 'Sesión revocada correctamente.' });
+      res.status(200).json({ success: true, message: 'Sesión cerrada correctamente.' });
     } catch (error) {
       handleControllerError(res, error, 'Error revocando sesión');
     }
@@ -228,25 +185,27 @@ export const userController = {
   async revokeAllSessions(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const id = getParamId(req);
-      if (!id) {
-        res.status(400).json({ success: false, error: 'ID inválido' });
-        return;
-      }
+      if (!id) throw new AppHttpError('ID inválido', 400);
 
-      const target = await prisma.user.findUnique({ where: { id }, select: { id: true, role: true } });
-      if (!target) {
-        res.status(404).json({ success: false, error: 'Usuario no encontrado' });
-        return;
-      }
-      if (!canManageTargetUser(req.user?.role, target.role)) {
-        res.status(403).json({
-          success: false,
-          error: 'No tienes permisos para revocar sesiones de este usuario.',
-        });
-        return;
-      }
+      const target = await prisma.user.findUnique({
+        where: { id },
+        select: { id: true, role: true },
+      });
+      if (!target) throw new AppHttpError('Usuario no encontrado', 404);
 
-      const revokedCount = await sessionService.revokeAllUserSessions(id, 'ADMIN_REVOKED');
+      accessPolicyService.assertCanManageTargetUser(
+        req.user?.role,
+        target.role,
+        'No tienes permisos para cerrar las sesiones de este usuario.'
+      );
+
+      const exceptCurrent = req.user?.id === id ? req.user.sid : undefined;
+      const revokedCount = await sessionService.revokeAllUserSessions(
+        id,
+        'ADMIN_REVOKED',
+        exceptCurrent
+      );
+
       res.status(200).json({
         success: true,
         revokedCount,
@@ -264,25 +223,22 @@ export const userController = {
       const normalizedRole = parsed.role === 'ADMIN' ? 'ADMIN' : 'OPERATOR';
 
       if (!superAdmin && normalizedRole !== 'OPERATOR') {
-        res.status(403).json({
-          success: false,
-          error: 'Solo el Ingeniero (SUPER_ADMIN) puede crear cuentas de Administrador.',
-        });
-        return;
+        throw new AppHttpError(
+          'Solo el Ingeniero (SUPER_ADMIN) puede crear cuentas de Administrador.',
+          403
+        );
       }
 
       if (normalizedRole === 'OPERATOR' && !parsed.stationId) {
-        res.status(400).json({
-          success: false,
-          error: 'Debes asignar una estación a los operadores.',
-        });
-        return;
+        throw new AppHttpError('Debes asignar una estación a los operadores.', 400);
       }
 
-      const existing = await prisma.user.findUnique({ where: { username: parsed.username } });
+      const existing = await prisma.user.findUnique({
+        where: { username: parsed.username },
+        select: { id: true },
+      });
       if (existing) {
-        res.status(400).json({ success: false, error: 'Ya existe un usuario con ese nombre' });
-        return;
+        throw new AppHttpError('Ya existe un usuario con ese nombre', 400);
       }
 
       const passwordHash = await bcrypt.hash(parsed.password, 10);
@@ -301,7 +257,12 @@ export const userController = {
 
       res.status(201).json({
         success: true,
-        data: { ...created, role: normalizeRole(created.role), activeSessionsCount: 0, lastActivityAt: null },
+        data: {
+          ...created,
+          role: normalizeRole(created.role),
+          activeSessionsCount: 0,
+          lastActivityAt: null,
+        },
       });
     } catch (error) {
       handleControllerError(res, error, 'Error creando usuario');
@@ -311,26 +272,22 @@ export const userController = {
   async updateUser(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const id = getParamId(req);
-      if (!id) {
-        res.status(400).json({ success: false, error: 'ID inválido' });
-        return;
-      }
-      const existing = await prisma.user.findUnique({ where: { id } });
-      if (!existing) {
-        res.status(404).json({ success: false, error: 'Usuario no encontrado' });
-        return;
-      }
+      if (!id) throw new AppHttpError('ID inválido', 400);
+
+      const existing = await prisma.user.findUnique({
+        where: { id },
+        select: { id: true, role: true, stationId: true, active: true },
+      });
+      if (!existing) throw new AppHttpError('Usuario no encontrado', 404);
 
       const superAdmin = isSuperAdminRole(req.user?.role);
       const existingRole = normalizeRole(existing.role);
 
-      if (!canManageTargetUser(req.user?.role, existing.role)) {
-        res.status(403).json({
-          success: false,
-          error: 'No tienes permisos para modificar este usuario.',
-        });
-        return;
-      }
+      accessPolicyService.assertCanManageTargetUser(
+        req.user?.role,
+        existing.role,
+        'No tienes permisos para modificar este usuario.'
+      );
 
       const parsed = updateUserSchema.parse(req.body);
       const nextRole =
@@ -341,21 +298,17 @@ export const userController = {
           : 'OPERATOR';
 
       if (!superAdmin && nextRole !== 'OPERATOR') {
-        res.status(403).json({
-          success: false,
-          error: 'Solo el Ingeniero (SUPER_ADMIN) puede asignar el perfil Administrador.',
-        });
-        return;
+        throw new AppHttpError(
+          'Solo el Ingeniero (SUPER_ADMIN) puede asignar el perfil Administrador.',
+          403
+        );
       }
 
       if (nextRole === 'OPERATOR' && !parsed.stationId) {
-        res.status(400).json({
-          success: false,
-          error: 'Debes asignar una estación a los operadores.',
-        });
-        return;
+        throw new AppHttpError('Debes asignar una estación a los operadores.', 400);
       }
 
+      const nextActive = existingRole === 'SUPER_ADMIN' ? true : parsed.active;
       const updateData: {
         fullName: string;
         role: string;
@@ -367,14 +320,13 @@ export const userController = {
         fullName: parsed.fullName,
         role: nextRole,
         stationId: nextRole === 'OPERATOR' ? parsed.stationId ?? null : null,
-        active: existingRole === 'SUPER_ADMIN' ? true : parsed.active,
+        active: nextActive,
       };
 
-      let passwordChanged = false;
-      if (parsed.password && parsed.password.length >= 6) {
+      const passwordChanged = Boolean(parsed.password && parsed.password.trim().length >= 6);
+      if (passwordChanged && parsed.password) {
         updateData.passwordHash = await bcrypt.hash(parsed.password, 10);
         updateData.passwordUpdatedAt = new Date();
-        passwordChanged = true;
       }
 
       const updated = await prisma.user.update({
@@ -383,13 +335,26 @@ export const userController = {
         select: userSelect,
       });
 
-      if (!updated.active) {
+      // Invalidar SIEMPRE caché de sesiones del usuario al modificar rol, estación, nombre o estado
+      let sessionsRevoked = false;
+      if (!updateData.active) {
         await sessionService.revokeAllUserSessions(id, 'USER_DISABLED');
+        sessionsRevoked = true;
       } else if (passwordChanged) {
         await sessionService.revokeAllUserSessions(id, 'PASSWORD_CHANGED');
+        sessionsRevoked = true;
+      } else {
+        sessionService.invalidateUserCache(id);
       }
 
-      res.status(200).json({ success: true, data: updated });
+      res.status(200).json({
+        success: true,
+        data: {
+          ...updated,
+          role: normalizeRole(updated.role),
+          ...(sessionsRevoked ? { activeSessionsCount: 0 } : {}),
+        },
+      });
     } catch (error) {
       handleControllerError(res, error, 'Error actualizando usuario');
     }
@@ -398,33 +363,30 @@ export const userController = {
   async deleteUser(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const id = getParamId(req);
-      if (!id) {
-        res.status(400).json({ success: false, error: 'ID inválido' });
-        return;
-      }
+      if (!id) throw new AppHttpError('ID inválido', 400);
+
       if (req.user?.id === id) {
-        res.status(400).json({ success: false, error: 'No puedes eliminar tu propio usuario activo.' });
-        return;
+        throw new AppHttpError('No puedes eliminar tu propio usuario activo.', 400);
       }
-      const existing = await prisma.user.findUnique({ where: { id } });
-      if (!existing) {
-        res.status(404).json({ success: false, error: 'Usuario no encontrado' });
-        return;
-      }
+
+      const existing = await prisma.user.findUnique({
+        where: { id },
+        select: { id: true, role: true },
+      });
+      if (!existing) throw new AppHttpError('Usuario no encontrado', 404);
+
       if (normalizeRole(existing.role) === 'SUPER_ADMIN') {
-        res.status(403).json({
-          success: false,
-          error: 'Las cuentas de Ingeniero (SUPER_ADMIN) están protegidas contra eliminación.',
-        });
-        return;
+        throw new AppHttpError('No se puede eliminar la cuenta del Ingeniero (SUPER_ADMIN).', 403);
       }
-      if (!canManageTargetUser(req.user?.role, existing.role)) {
-        res.status(403).json({
-          success: false,
-          error: 'No tienes permisos para eliminar este usuario.',
-        });
-        return;
-      }
+
+      accessPolicyService.assertCanManageTargetUser(
+        req.user?.role,
+        existing.role,
+        'No tienes permisos para eliminar este usuario.'
+      );
+
+      // Invalidar caché inmediatamente antes de eliminar (evita ventana de 15s de sesión fantasma)
+      sessionService.invalidateUserCache(id);
       await prisma.user.delete({ where: { id } });
       res.status(204).send();
     } catch (error) {

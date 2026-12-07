@@ -32,11 +32,17 @@ export interface SaveRackDTO {
 
 export type SaveManifoldDTO = SaveRackDTO;
 
+export interface ReconciliationListOptions {
+  limit?: number;
+  summary?: boolean;
+}
+
 export interface IReconciliationRepository {
   save(record: ReconciliationRecordEntity): Promise<ReconciliationRecordEntity>;
   saveRack(dto: SaveRackDTO): Promise<ReconciliationRecordEntity>;
   saveManifold?(dto: SaveRackDTO): Promise<ReconciliationRecordEntity>;
+  exists?(id: string): Promise<boolean>;
   findById(id: string): Promise<ReconciliationRecordEntity | null>;
-  findAll(): Promise<ReconciliationRecordEntity[]>;
+  findAll(options?: ReconciliationListOptions): Promise<ReconciliationRecordEntity[]>;
   updateSaleVolume(id: string, saleVolumeSm3: number): Promise<ReconciliationRecordEntity>;
 }

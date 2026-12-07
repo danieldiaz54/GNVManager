@@ -17,5 +17,6 @@ router.put('/:id/banks/:bankId', requireSuperAdmin, stationController.updateBank
 router.delete('/:id/banks/:bankId', requireSuperAdmin, stationController.deleteBank);
 
 router.get('/:id/snapshots', stationController.getSnapshots);
+router.get('/:id/snapshots/:snapshotId', stationController.getSnapshotById);
 
 export { router as stationRoutes };

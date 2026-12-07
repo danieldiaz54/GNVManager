@@ -76,9 +76,10 @@ export const UserService = {
     await axios.delete(`${API_BASE_URL}/users/${id}`);
   },
 
-  async getUserSessions(userId: string): Promise<UserSessionDTO[]> {
+  async getUserSessions(userId: string, signal?: AbortSignal): Promise<UserSessionDTO[]> {
     const res = await axios.get<{ success: boolean; data: UserSessionDTO[] }>(
-      `${API_BASE_URL}/users/${userId}/sessions`
+      `${API_BASE_URL}/users/${userId}/sessions`,
+      { signal }
     );
     return res.data.data;
   },

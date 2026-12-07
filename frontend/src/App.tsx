@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, ReactNode, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -15,7 +15,7 @@ const ThermodynamicsModule = lazy(() => import('./pages/ThermodynamicsModule'));
 const GasProfilesModule = lazy(() => import('./pages/GasProfilesModule'));
 const StorageModulesModule = lazy(() => import('./pages/StorageModulesModule'));
 
-function ProtectedRoute({ children }: { children: React.ReactNode }) {
+function ProtectedRoute({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useAuth();
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
@@ -23,7 +23,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-function PublicLoginRoute({ children }: { children: React.ReactNode }) {
+function PublicLoginRoute({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useAuth();
   if (isAuthenticated) {
     return <Navigate to="/app/viajes" replace />;
@@ -31,7 +31,7 @@ function PublicLoginRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-function SuperAdminRoute({ children }: { children: React.ReactNode }) {
+function SuperAdminRoute({ children }: { children: ReactNode }) {
   const { isSuperAdmin } = useAuth();
   if (!isSuperAdmin) {
     return <Navigate to="/app/viajes" replace />;
@@ -39,20 +39,12 @@ function SuperAdminRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-function AdminOrSuperRoute({ children }: { children: React.ReactNode }) {
+function AdminOrSuperRoute({ children }: { children: ReactNode }) {
   const { isAdminOrSuper } = useAuth();
   if (!isAdminOrSuper) {
     return <Navigate to="/app/viajes" replace />;
   }
   return <>{children}</>;
-}
-
-function RouteFallback() {
-  return (
-    <div className="w-full max-w-7xl mx-auto py-8 px-2 sm:px-4">
-      <LoadingState variant="panel" label="Cargando módulo..." />
-    </div>
-  );
 }
 
 function App() {
@@ -78,53 +70,16 @@ function App() {
                   </ProtectedRoute>
                 }
               >
-                <Route
-                  path="home"
-                  element={
-                    <Suspense fallback={<RouteFallback />}>
-                      <HomeModule />
-                    </Suspense>
-                  }
-                />
-                <Route
-                  path="aforo"
-                  element={
-                    <Suspense fallback={<RouteFallback />}>
-                      <AforoCalculatorModule />
-                    </Suspense>
-                  }
-                />
-                <Route
-                  path="viajes"
-                  element={
-                    <Suspense fallback={<RouteFallback />}>
-                      <UatTripsModule initialTab="list" />
-                    </Suspense>
-                  }
-                />
-                <Route
-                  path="viajes/cargue"
-                  element={
-                    <Suspense fallback={<RouteFallback />}>
-                      <UatTripsModule initialTab="loading" />
-                    </Suspense>
-                  }
-                />
-                <Route
-                  path="viajes/descargue"
-                  element={
-                    <Suspense fallback={<RouteFallback />}>
-                      <UatTripsModule initialTab="unloading" />
-                    </Suspense>
-                  }
-                />
+                <Route path="home" element={<HomeModule />} />
+                <Route path="aforo" element={<AforoCalculatorModule />} />
+                <Route path="viajes" element={<UatTripsModule initialTab="list" />} />
+                <Route path="viajes/cargue" element={<UatTripsModule initialTab="loading" />} />
+                <Route path="viajes/descargue" element={<UatTripsModule initialTab="unloading" />} />
                 <Route
                   path="estaciones"
                   element={
                     <AdminOrSuperRoute>
-                      <Suspense fallback={<RouteFallback />}>
-                        <StationsFleetModule mode="stations" />
-                      </Suspense>
+                      <StationsFleetModule mode="stations" />
                     </AdminOrSuperRoute>
                   }
                 />
@@ -132,9 +87,7 @@ function App() {
                   path="flota"
                   element={
                     <AdminOrSuperRoute>
-                      <Suspense fallback={<RouteFallback />}>
-                        <StationsFleetModule mode="trailers" />
-                      </Suspense>
+                      <StationsFleetModule mode="trailers" />
                     </AdminOrSuperRoute>
                   }
                 />
@@ -142,9 +95,7 @@ function App() {
                   path="usuarios"
                   element={
                     <AdminOrSuperRoute>
-                      <Suspense fallback={<RouteFallback />}>
-                        <UsersModule />
-                      </Suspense>
+                      <UsersModule />
                     </AdminOrSuperRoute>
                   }
                 />
@@ -152,9 +103,7 @@ function App() {
                   path="thermodynamics"
                   element={
                     <SuperAdminRoute>
-                      <Suspense fallback={<RouteFallback />}>
-                        <ThermodynamicsModule />
-                      </Suspense>
+                      <ThermodynamicsModule />
                     </SuperAdminRoute>
                   }
                 />
@@ -162,9 +111,7 @@ function App() {
                   path="gas-profiles"
                   element={
                     <SuperAdminRoute>
-                      <Suspense fallback={<RouteFallback />}>
-                        <GasProfilesModule />
-                      </Suspense>
+                      <GasProfilesModule />
                     </SuperAdminRoute>
                   }
                 />
@@ -172,9 +119,7 @@ function App() {
                   path="storage-modules"
                   element={
                     <SuperAdminRoute>
-                      <Suspense fallback={<RouteFallback />}>
-                        <StorageModulesModule />
-                      </Suspense>
+                      <StorageModulesModule />
                     </SuperAdminRoute>
                   }
                 />

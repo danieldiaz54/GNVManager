@@ -1,3 +1,4 @@
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   Gauge,
@@ -18,16 +19,28 @@ import {
   KeyRound,
 } from 'lucide-react';
 import GasFlame from '../components/GasFlame';
-import ChangePasswordModal from '../components/ChangePasswordModal';
+import { LoadingState, Spinner } from '../components/LoadingState';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { useState, useRef, useEffect } from 'react';
+import { useClickOutside } from '../core/hooks/useClickOutside';
+import { useEscapeKey } from '../core/hooks/useEscapeKey';
+import { formatRoleLabel } from '../core/utils/formatters';
+
+const ChangePasswordModal = lazy(() => import('../components/ChangePasswordModal'));
+
+const PRIMARY_MENU_ITEMS = [{ path: '/app/aforo', label: 'Cálculo de Aforo', icon: Gauge }] as const;
+
+function RouteFallback() {
+  return (
+    <div className="w-full max-w-7xl mx-auto py-8 px-2 sm:px-4">
+      <LoadingState variant="panel" label="Cargando módulo..." />
+    </div>
+  );
+}
 
 export default function SaaSLayout() {
   const {
     user,
-    isSuperAdmin,
-    isAdmin,
     isAdminOrSuper,
     canOperateLoading,
     canOperateUnloading,
@@ -40,80 +53,81 @@ export default function SaaSLayout() {
   const [viajesDropdownOpen, setViajesDropdownOpen] = useState(false);
   const [paramDropdownOpen, setParamDropdownOpen] = useState(false);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const viajesDropdownRef = useRef<HTMLDivElement>(null);
   const paramDropdownRef = useRef<HTMLDivElement>(null);
 
-  const viajesMenuItems = [
-    ...(canOperateLoading
-      ? [{ path: '/app/viajes/cargue', label: 'Cargue', icon: Flame, exact: false }]
-      : []),
-    ...(canOperateUnloading
-      ? [{ path: '/app/viajes/descargue', label: 'Descargue', icon: Droplets, exact: false }]
-      : []),
-    { path: '/app/viajes', label: 'Historial', icon: Truck, exact: true },
-  ];
+  const viajesMenuItems = useMemo(
+    () => [
+      ...(canOperateLoading
+        ? [{ path: '/app/viajes/cargue', label: 'Cargue', icon: Flame, exact: false }]
+        : []),
+      ...(canOperateUnloading
+        ? [{ path: '/app/viajes/descargue', label: 'Descargue', icon: Droplets, exact: false }]
+        : []),
+      { path: '/app/viajes', label: 'Historial', icon: Truck, exact: true },
+    ],
+    [canOperateLoading, canOperateUnloading]
+  );
 
-  const primaryMenuItems = [
-    { path: '/app/aforo', label: 'Cálculo de Aforo', icon: Gauge },
-  ];
-
-  const paramMenuItems = [
-    { path: '/app/estaciones', label: 'Estaciones', icon: Building2 },
-    { path: '/app/flota', label: 'Flota UAT', icon: Truck },
-    ...(canManageGasAndStorage
-      ? [
-          { path: '/app/gas-profiles', label: 'Fuentes de Gas', icon: Database },
-          { path: '/app/storage-modules', label: 'Almacenamientos', icon: Box },
-        ]
-      : []),
-    { path: '/app/usuarios', label: 'Usuarios', icon: Users },
-  ];
+  const paramMenuItems = useMemo(
+    () => [
+      { path: '/app/estaciones', label: 'Estaciones', icon: Building2 },
+      { path: '/app/flota', label: 'Flota UAT', icon: Truck },
+      ...(canManageGasAndStorage
+        ? [
+            { path: '/app/gas-profiles', label: 'Fuentes de Gas', icon: Database },
+            { path: '/app/storage-modules', label: 'Almacenamientos', icon: Box },
+          ]
+        : []),
+      { path: '/app/usuarios', label: 'Usuarios', icon: Users },
+    ],
+    [canManageGasAndStorage]
+  );
 
   const isViajesActive =
     location.pathname === '/app/viajes' || location.pathname.startsWith('/app/viajes/');
 
-  const isParamActive = paramMenuItems.some((item) =>
-    location.pathname.startsWith(item.path)
+  const isParamActive = useMemo(
+    () => paramMenuItems.some((item) => location.pathname.startsWith(item.path)),
+    [paramMenuItems, location.pathname]
   );
 
-  const roleSubtitle = isSuperAdmin
-    ? 'Ingeniero'
-    : isAdmin
-    ? 'Administrador'
-    : user?.stationName || 'Operador de Estación';
+  const roleSubtitle = useMemo(() => {
+    if (user?.role === 'OPERATOR') {
+      return user.stationName || 'Operador de Estación';
+    }
+    return formatRoleLabel(user?.role);
+  }, [user?.role, user?.stationName]);
 
-  useEffect(() => {
+  const closeDropdowns = useCallback(() => {
     setViajesDropdownOpen(false);
     setParamDropdownOpen(false);
-  }, [location.pathname]);
+  }, []);
+
+  const anyDropdownOpen = viajesDropdownOpen || paramDropdownOpen;
 
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (viajesDropdownRef.current && !viajesDropdownRef.current.contains(target)) {
-        setViajesDropdownOpen(false);
-      }
-      if (paramDropdownRef.current && !paramDropdownRef.current.contains(target)) {
-        setParamDropdownOpen(false);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setViajesDropdownOpen(false);
-        setParamDropdownOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, []);
+    closeDropdowns();
+  }, [location.pathname, closeDropdowns]);
+
+  useClickOutside([viajesDropdownRef, paramDropdownRef], closeDropdowns, anyDropdownOpen);
+  useEscapeKey(closeDropdowns, anyDropdownOpen);
+
+  const handleLogout = useCallback(async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    setMobileMenuOpen(false);
+    try {
+      await logout();
+    } finally {
+      setLoggingOut(false);
+    }
+  }, [loggingOut, logout]);
 
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-[var(--color-canvas)] font-sans">
-      {/* 1. Header & Navbar Superior */}
+      {/* 1. Header y Navbar Superior */}
       <header className="h-16 shrink-0 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 sm:px-8 flex items-center justify-between gap-3 z-30">
         {/* Izquierda: Identidad de Marca */}
         <Link
@@ -198,7 +212,7 @@ export default function SaaSLayout() {
             </div>
           )}
 
-          {primaryMenuItems.map((item) => {
+          {PRIMARY_MENU_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = location.pathname.startsWith(item.path);
             return (
@@ -274,6 +288,7 @@ export default function SaaSLayout() {
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           {/* Toggle Modo Oscuro / Claro */}
           <button
+            type="button"
             onClick={toggleTheme}
             className="w-8 h-8 flex items-center justify-center rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
             title="Alternar Tema"
@@ -313,18 +328,23 @@ export default function SaaSLayout() {
             </button>
             <button
               type="button"
-              onClick={() => void logout()}
-              className="max-sm:hidden p-1.5 rounded-md text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
+              disabled={loggingOut}
+              onClick={() => void handleLogout()}
+              className="max-sm:hidden p-1.5 rounded-md text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer disabled:opacity-50"
               title="Cerrar Sesión"
             >
-              <LogOut className="w-4 h-4 stroke-[1.8px]" />
+              {loggingOut ? (
+                <Spinner size="xs" />
+              ) : (
+                <LogOut className="w-4 h-4 stroke-[1.8px]" />
+              )}
             </button>
           </div>
 
           {/* Botón Hamburguesa */}
           <button
             type="button"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
             className="md:hidden p-2 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)] transition-all duration-300 cursor-pointer"
             aria-label={mobileMenuOpen ? 'Cerrar menú' : 'Abrir menú'}
           >
@@ -376,7 +396,7 @@ export default function SaaSLayout() {
             </div>
 
             <div className="pt-2 mt-1 border-t border-[var(--color-border)]">
-              {primaryMenuItems.map((item) => {
+              {PRIMARY_MENU_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const isActive = location.pathname.startsWith(item.path);
                 return (
@@ -443,28 +463,37 @@ export default function SaaSLayout() {
             </button>
             <button
               type="button"
-              onClick={() => {
-                setMobileMenuOpen(false);
-                void logout();
-              }}
-              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-xs font-medium text-[var(--color-alert-red-text)] bg-[var(--color-alert-red-bg)] border border-[var(--color-alert-red-border)] cursor-pointer"
+              disabled={loggingOut}
+              onClick={() => void handleLogout()}
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-xs font-medium text-[var(--color-alert-red-text)] bg-[var(--color-alert-red-bg)] border border-[var(--color-alert-red-border)] cursor-pointer disabled:opacity-50"
             >
-              <LogOut className="w-4 h-4 stroke-[1.8px]" />
-              <span>Cerrar Sesión</span>
+              {loggingOut ? (
+                <Spinner size="xs" />
+              ) : (
+                <LogOut className="w-4 h-4 stroke-[1.8px]" />
+              )}
+              <span>{loggingOut ? 'Cerrando sesión...' : 'Cerrar Sesión'}</span>
             </button>
           </div>
         </div>
       )}
 
       {/* 2. Área de Contenido Principal */}
-      <main className="flex-1 overflow-y-auto overflow-x-hidden py-4 sm:py-6 px-3 sm:px-6 lg:px-8 relative">
+      <main
+        id="app-main-scroll"
+        className="flex-1 overflow-y-auto overflow-x-hidden py-4 sm:py-6 px-3 sm:px-6 lg:px-8 relative"
+      >
         <div className="w-full max-w-[1700px] mx-auto">
-          <Outlet />
+          <Suspense fallback={<RouteFallback />}>
+            <Outlet />
+          </Suspense>
         </div>
       </main>
 
       {changePasswordOpen && (
-        <ChangePasswordModal onClose={() => setChangePasswordOpen(false)} />
+        <Suspense fallback={null}>
+          <ChangePasswordModal onClose={() => setChangePasswordOpen(false)} />
+        </Suspense>
       )}
     </div>
   );

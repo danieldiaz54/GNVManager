@@ -95,14 +95,15 @@ Cada subagente tiene un alcance estricto y un conjunto de reglas inquebrantables
   - Bloquear cualquier commit o herramienta que exponga secrets o ejecute comandos destructivos.
   - Asegurar que todo endpoint de dominio expuesto esté protegido en su integración y autenticado con JWT/RBAC.
 
-### ⚡ 8. `performance-auditor` (Auditor de Rendimiento, Escalabilidad y Eficiencia UX)
+### ⚡ 8. `performance-auditor` (Auditor de Rendimiento, Escalabilidad, SOLID y Reutilización)
 - **Alcance**: Revisión transversal de `backend/src/`, `backend/prisma/schema.prisma`, `frontend/src/`, `frontend/vite.config.ts` y `.agents/rules/performance-scalability.md`.
-- **Responsabilidad**: Garantizar escalabilidad horizontal y vertical, eficiencia algorítmica, carga bajo demanda sin datos innecesarios, mínima cantidad de clics en flujos operativos y feedback visual consistente con spinners.
+- **Responsabilidad**: Garantizar escalabilidad horizontal y vertical, eficiencia algorítmica, principios SOLID, código limpio, desacoplamiento de funcionalidades para máxima reutilización futura, carga bajo demanda sin datos innecesarios, mínima cantidad de clics en flujos operativos y feedback visual consistente con spinners.
 - **Reglas Críticas**:
-  - **Escalabilidad Horizontal y Pool-Safe**: Exigir un único `PrismaClient` compartido (`prismaClient.ts`) y evitar estado crítico exclusivo en RAM que impida réplicas horizontales.
-  - **Escalabilidad Vertical y Complejidad**: Rechazar consultas `N+1`, cruces `O(n²)` y tablas transaccionales sin `@@index`; exigir `select` acotados, `take` en históricos y `Promise.all`.
-  - **Cero Cargas Innecesarias**: Imponer code-splitting (`React.lazy` + chunks en Vite), endpoints ligeros de resumen (`?summary=true`) con detalle bajo demanda (`GET /:id`), caché cliente con invalidación y `AbortController` en cálculos en vivo.
-  - **Mínima Fricción (Clics) y Spinners**: Validar flujos con la menor cantidad de clics posible (selectores directos, auto-asignación de estación única) y uso obligatorio de `LoadingState` / `Spinner` en toda carga o acción asíncrona.
+  - **SOLID, DRY y Desacoplamiento de Flujos**: Exigir que toda lógica de negocio, política RBAC, caché TTL, formateador, hook asíncrono y primitivo UI quede desacoplada de su flujo original en servicios/hooks/componentes reutilizables (`application/services/`, `core/hooks/`, `core/utils/`, `components/ui/`), prohibiendo la duplicación de código entre módulos.
+  - **Escalabilidad Horizontal y Pool-Safe**: Exigir un único `PrismaClient` compartido (`prismaClient.ts`), cachés efímeros acotados (`TtlCache`) con invalidación selectiva y evitar estado crítico exclusivo en RAM que impida réplicas horizontales.
+  - **Escalabilidad Vertical y Complejidad**: Rechazar consultas `N+1`, cruces `O(n²)`, recálculos invariantes dentro de bucles y tablas/FKs sin `@@index`; exigir `select` acotados, `take` en históricos y `Promise.all`.
+  - **Cero Cargas Innecesarias**: Imponer code-splitting (`React.lazy` + chunks en Vite), endpoints ligeros de resumen (`?summary=true`, `_count`) con detalle bajo demanda (`GET /:id`), reutilización de respuestas de mutaciones, caché cliente con invalidación y `AbortController` en cálculos en vivo.
+  - **Mínima Fricción (Clics) y Spinners**: Validar flujos con la menor cantidad de clics posible (selectores directos, auto-asignación de estación única, navegación con `Enter` en captura de campo) y uso obligatorio de `LoadingState` / `Spinner` en toda carga o acción asíncrona.
 
 ---
 

@@ -15,7 +15,7 @@ export default defineConfig({
             },
             {
               name: 'vendor-ui',
-              test: /node_modules[\\/](lucide-react|@radix-ui|react-day-picker|date-fns)[\\/]/,
+              test: /node_modules[\\/](lucide-react|react-day-picker|date-fns)[\\/]/,
               priority: 15,
             },
             {

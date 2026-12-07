@@ -117,7 +117,8 @@ export interface IThermodynamicsService {
   ): Promise<TransferResult>;
 
   calculateBatch(
-    items: BatchCalculationItem[]
+    items: BatchCalculationItem[],
+    signal?: AbortSignal
   ): Promise<Array<{ id: number | string; result: TransferResult }>>;
 
   calculateInstantAforo(
@@ -190,24 +191,29 @@ export class AxiosThermodynamicsService implements IThermodynamicsService {
   }
 
   async calculateBatch(
-    items: BatchCalculationItem[]
+    items: BatchCalculationItem[],
+    signal?: AbortSignal
   ): Promise<Array<{ id: number | string; result: TransferResult }>> {
-    const response = await axios.post(`${this.baseURL}/thermodynamics/calculate-batch`, {
-      items: items.map(item => ({
-        id: item.id,
-        operationType: item.operationType,
-        gasProfileId: item.gasProfileId,
-        initial: {
-          pressureBar: item.initialPressureBar,
-          temperatureK: item.initialTempK
-        },
-        final: {
-          pressureBar: item.finalPressureBar,
-          temperatureK: item.finalTempK
-        },
-        volumeLiters: item.volumeLiters
-      }))
-    });
+    const response = await axios.post(
+      `${this.baseURL}/thermodynamics/calculate-batch`,
+      {
+        items: items.map((item) => ({
+          id: item.id,
+          operationType: item.operationType,
+          gasProfileId: item.gasProfileId,
+          initial: {
+            pressureBar: item.initialPressureBar,
+            temperatureK: item.initialTempK,
+          },
+          final: {
+            pressureBar: item.finalPressureBar,
+            temperatureK: item.finalTempK,
+          },
+          volumeLiters: item.volumeLiters,
+        })),
+      },
+      { signal }
+    );
 
     return response.data.data;
   }

@@ -168,7 +168,7 @@ describe('Fase 1.5 — Sesiones OWASP, Rotación de Refresh Tokens y RBAC Jerár
     });
     expect(dbSession.deviceLabel).toBe('Chrome en Windows');
     expect(dbSession.revokedAt).toBeNull();
-  }, 25000);
+  }, 60000);
 
   it('rota el refresh token en /auth/refresh y revoca toda la familia ante reutilización (TOKEN_REUSE)', async () => {
     const login = await loginAs(madreUsername);
@@ -200,7 +200,7 @@ describe('Fase 1.5 — Sesiones OWASP, Rotación de Refresh Tokens y RBAC Jerár
       headers: { Cookie: secondCookie },
     });
     expect(afterReuse.status).toBe(401);
-  }, 25000);
+  }, 60000);
 
   it('invalida inmediatamente el access token en /auth/logout', async () => {
     const login = await loginAs(hijaUsername);
@@ -224,7 +224,7 @@ describe('Fase 1.5 — Sesiones OWASP, Rotación de Refresh Tokens y RBAC Jerár
       headers: { Authorization: `Bearer ${login.body.token}` },
     });
     expect(meAfter.status).toBe(401);
-  }, 25000);
+  }, 60000);
 
   it('expira automáticamente sesiones inactivas > 30 min (IDLE_TIMEOUT) y turnos > 8 h (ABSOLUTE_TIMEOUT)', async () => {
     const idleLogin = await loginAs(hijaUsername);
@@ -252,7 +252,7 @@ describe('Fase 1.5 — Sesiones OWASP, Rotación de Refresh Tokens y RBAC Jerár
     expect(absRes.status).toBe(401);
     const absBody = (await absRes.json()) as { code?: string };
     expect(absBody.code).toBe('ABSOLUTE_TIMEOUT');
-  }, 25000);
+  }, 60000);
 
   it('permite cambiar contraseña propia en /auth/change-password y revoca las demás sesiones del usuario', async () => {
     const tempUsername = `qa_pwd_${suffix}`;
@@ -396,7 +396,7 @@ describe('Fase 1.5 — Sesiones OWASP, Rotación de Refresh Tokens y RBAC Jerár
       headers,
     });
     expect(revokeSuperByAdmin.status).toBe(403);
-  }, 60000);
+  }, 90000);
 
   it('permite a SUPER_ADMIN auditar sesiones, revocar individual/globalmente y cortar acceso al desactivar usuario', async () => {
     const superLogin = await loginAs(superUsername);

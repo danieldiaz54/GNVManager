@@ -1,48 +1,34 @@
 import type { Request, Response } from 'express';
+import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../../infrastructure/database/prismaClient';
+import { AppHttpError } from '../../domain/exceptions/AppHttpError';
+import { InvalidReconciliationDataError } from '../../domain/exceptions/InvalidReconciliationDataError';
+import { RecordNotFoundError } from '../../domain/exceptions/RecordNotFoundError';
 import {
   DivergenceException,
-  GasComposition,
   PressureExceededException,
-  STANDARD_GAS_COMPOSITION,
 } from '../../domain/entities/Thermodynamics';
+import { SessionAuthError } from '../../application/services/SessionService';
+import {
+  StationThermoMeta,
+  thermodynamicMetadataService,
+} from '../../application/services/ThermodynamicMetadataService';
 
 export { prisma };
+export type { StationThermoMeta };
 
-const METADATA_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutos
+export const invalidateGasProfileCache = (gasProfileId?: string): void =>
+  thermodynamicMetadataService.invalidateGasProfile(gasProfileId);
 
-interface CacheEntry<T> {
-  value: T;
-  expiresAt: number;
-}
+export const invalidateStationMetaCache = (stationIds?: string | string[]): void =>
+  thermodynamicMetadataService.invalidateStationMeta(stationIds);
 
-const gasCompositionCache = new Map<string, CacheEntry<GasComposition>>();
+export const resolveGasComposition = (gasProfileId?: string | null) =>
+  thermodynamicMetadataService.resolveGasComposition(gasProfileId);
 
-export interface StationThermoMeta {
-  id: string;
-  atmosphericPressureBar: number;
-  defaultGasProfileId: string | null;
-  motherGasProfileId: string | null;
-}
-
-const stationMetaCache = new Map<string, CacheEntry<StationThermoMeta | null>>();
-
-export function invalidateGasProfileCache(gasProfileId?: string): void {
-  if (gasProfileId) {
-    gasCompositionCache.delete(gasProfileId);
-  } else {
-    gasCompositionCache.clear();
-  }
-}
-
-export function invalidateStationMetaCache(stationId?: string): void {
-  if (stationId) {
-    stationMetaCache.delete(stationId);
-  } else {
-    stationMetaCache.clear();
-  }
-}
+export const getStationThermodynamicMeta = (stationId?: string | null) =>
+  thermodynamicMetadataService.getStationThermodynamicMeta(stationId);
 
 export const getParamId = (req: Request, paramName = 'id'): string | null => {
   const raw = req.params[paramName];
@@ -51,74 +37,15 @@ export const getParamId = (req: Request, paramName = 'id'): string | null => {
   return null;
 };
 
-export async function resolveGasComposition(gasProfileId?: string | null): Promise<GasComposition> {
-  if (!gasProfileId) return STANDARD_GAS_COMPOSITION;
-
-  const now = Date.now();
-  const cached = gasCompositionCache.get(gasProfileId);
-  if (cached && cached.expiresAt > now) {
-    return cached.value;
-  }
-
-  try {
-    const profile = await prisma.gasProfile.findUnique({ where: { id: gasProfileId } });
-    if (profile) {
-      const composition: GasComposition = {
-        molarMass: profile.molarMass,
-        criticalPressure: profile.criticalPressure,
-        criticalTemperature: profile.criticalTemperature,
-        standardZFactor: profile.compressibilityFactor ?? undefined,
-      };
-      gasCompositionCache.set(gasProfileId, {
-        value: composition,
-        expiresAt: now + METADATA_CACHE_TTL_MS,
-      });
-      return composition;
-    }
-  } catch (err) {
-    console.warn('No se pudo cargar la fuente de gas, usando estándar:', err);
-  }
-  return STANDARD_GAS_COMPOSITION;
-}
-
-export async function getStationThermodynamicMeta(
-  stationId?: string | null
-): Promise<StationThermoMeta | null> {
-  if (!stationId) return null;
-
-  const now = Date.now();
-  const cached = stationMetaCache.get(stationId);
-  if (cached && cached.expiresAt > now) {
-    return cached.value;
-  }
-
-  const station = await prisma.station.findUnique({
-    where: { id: stationId },
-    select: {
-      id: true,
-      atmosphericPressureBar: true,
-      defaultGasProfileId: true,
-      motherStation: {
-        select: { defaultGasProfileId: true },
-      },
-    },
-  });
-
-  const value: StationThermoMeta | null = station
-    ? {
-        id: station.id,
-        atmosphericPressureBar: station.atmosphericPressureBar,
-        defaultGasProfileId: station.defaultGasProfileId,
-        motherGasProfileId: station.motherStation?.defaultGasProfileId ?? null,
-      }
-    : null;
-
-  stationMetaCache.set(stationId, {
-    value,
-    expiresAt: now + METADATA_CACHE_TTL_MS,
-  });
-  return value;
-}
+export const parseBoundedLimit = (
+  raw: unknown,
+  defaultLimit = 100,
+  maxLimit = 300
+): number => {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return defaultLimit;
+  return Math.min(Math.floor(n), maxLimit);
+};
 
 export function handleControllerError(
   res: Response,
@@ -129,9 +56,53 @@ export function handleControllerError(
     res.status(400).json({ success: false, error: 'Datos inválidos', details: error.issues });
     return;
   }
+  if (error instanceof AppHttpError) {
+    res.status(error.statusCode).json({
+      success: false,
+      error: error.message,
+      ...(error.code ? { code: error.code } : {}),
+    });
+    return;
+  }
+  if (error instanceof SessionAuthError) {
+    res.status(error.statusCode).json({
+      success: false,
+      error: error.message,
+      code: error.reason,
+    });
+    return;
+  }
+  if (error instanceof RecordNotFoundError) {
+    res.status(404).json({ success: false, error: error.message });
+    return;
+  }
+  if (error instanceof InvalidReconciliationDataError) {
+    res.status(400).json({ success: false, error: error.message });
+    return;
+  }
   if (error instanceof DivergenceException || error instanceof PressureExceededException) {
     res.status(422).json({ success: false, error: error.message });
     return;
+  }
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    if (error.code === 'P2002') {
+      res.status(409).json({
+        success: false,
+        error: 'Ya existe un registro con ese identificador único.',
+      });
+      return;
+    }
+    if (error.code === 'P2003') {
+      res.status(409).json({
+        success: false,
+        error: 'No se puede completar la operación porque el registro está vinculado a otros datos.',
+      });
+      return;
+    }
+    if (error.code === 'P2025') {
+      res.status(404).json({ success: false, error: 'Registro no encontrado.' });
+      return;
+    }
   }
   console.error(error);
   res.status(500).json({ success: false, error: fallbackMessage });

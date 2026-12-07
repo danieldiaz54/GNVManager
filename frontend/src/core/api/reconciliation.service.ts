@@ -1,10 +1,11 @@
 import axios from 'axios';
 import { API_BASE_URL } from './config';
+import { getReconciliationSaleVolume } from '../utils/formatters';
 
 export interface ReconciliationRecord {
   id: string;
   createdAt: string;
-  recordType?: string; // "INDIVIDUAL" | "RACK_PARENT" | "RACK_CHILD" | "MANIFOLD_PARENT" | "MANIFOLD_CHILD"
+  recordType?: string;
   operationType?: 'CARGUE' | 'DESCARGUE';
   gasProfileId?: string;
   moduleIdentifier?: string | null;
@@ -19,8 +20,8 @@ export interface ReconciliationRecord {
   calculatedMassKg: number;
   calculatedVolumeSm3: number;
   events?: ReconciliationEvent[];
-  // Temporarily added to prevent UI crashes, computed from events if needed
-  saleVolumeSm3?: number | null; 
+  saleVolumeSm3?: number | null;
+  _count?: { children: number };
 }
 
 export interface ReconciliationEvent {
@@ -51,44 +52,53 @@ export interface SaveRackDTO {
   positions: CreateReconciliationDTO[];
 }
 
-export type SaveManifoldDTO = SaveRackDTO;
-
 export class AxiosReconciliationService {
   private baseURL = API_BASE_URL;
-
-  async saveRecord(data: CreateReconciliationDTO): Promise<ReconciliationRecord> {
-    const response = await axios.post(`${this.baseURL}/reconciliation`, data);
-    return response.data.data;
-  }
 
   async saveRackRecord(data: SaveRackDTO): Promise<ReconciliationRecord> {
     const response = await axios.post(`${this.baseURL}/reconciliation/rack`, data);
     return response.data.data;
   }
 
-  async saveManifoldRecord(data: SaveRackDTO): Promise<ReconciliationRecord> {
-    return this.saveRackRecord(data);
-  }
-
-  async getHistory(): Promise<ReconciliationRecord[]> {
-    const response = await axios.get(`${this.baseURL}/reconciliation`);
+  async getHistory(options?: {
+    summary?: boolean;
+    limit?: number;
+    signal?: AbortSignal;
+  }): Promise<ReconciliationRecord[]> {
+    const response = await axios.get(`${this.baseURL}/reconciliation`, {
+      params: {
+        ...(options?.summary ? { summary: true } : {}),
+        ...(options?.limit ? { limit: options.limit } : {}),
+      },
+      signal: options?.signal,
+    });
     const records = response.data.data as ReconciliationRecord[];
-    return records.map(record => ({
+    return records.map((record) => ({
       ...record,
-      // Map saleVolumeSm3 from events for UI compatibility
-      saleVolumeSm3: record.saleVolumeSm3 ?? (record.events?.find(e => e.eventType === 'SALE_UPDATE' || e.saleVolumeSm3 != null)?.saleVolumeSm3 || 0)
+      saleVolumeSm3: record.saleVolumeSm3 ?? getReconciliationSaleVolume(record) ?? 0,
     }));
   }
 
+  async getRecordById(id: string, signal?: AbortSignal): Promise<ReconciliationRecord> {
+    const response = await axios.get(`${this.baseURL}/reconciliation/${id}`, { signal });
+    const record = response.data.data as ReconciliationRecord;
+    return {
+      ...record,
+      saleVolumeSm3: record.saleVolumeSm3 ?? getReconciliationSaleVolume(record) ?? 0,
+    };
+  }
+
   async updateSaleVolume(id: string, saleVolumeSm3: number): Promise<ReconciliationRecord> {
-    const response = await axios.patch(`${this.baseURL}/reconciliation/${id}/sale`, { saleVolumeSm3 });
+    const response = await axios.patch(`${this.baseURL}/reconciliation/${id}/sale`, {
+      saleVolumeSm3,
+    });
     return response.data.data;
   }
 
   async exportLedgerReport(id: string, format: 'pdf' | 'csv'): Promise<void> {
     const response = await axios.get(`${this.baseURL}/reconciliation/${id}/export`, {
       params: { format },
-      responseType: 'blob'
+      responseType: 'blob',
     });
     const url = window.URL.createObjectURL(new Blob([response.data]));
     const link = document.createElement('a');

@@ -67,7 +67,8 @@ export interface StationInventorySnapshotDTO {
   totalVolumeSm3: number;
   totalMassKg: number;
   notes?: string | null;
-  bankReadings: StationSnapshotBankReadingDTO[];
+  bankReadings?: StationSnapshotBankReadingDTO[];
+  bankReadingsCount?: number;
 }
 
 export interface StationUpsertInput {
@@ -110,13 +111,18 @@ export const StationService = {
     );
   },
 
-  async getStationsSummary(forceRefresh = false): Promise<StationSummaryDTO[]> {
+  async getStationsSummary(
+    options?: { forceRefresh?: boolean; activeOnly?: boolean } | boolean
+  ): Promise<StationSummaryDTO[]> {
+    const forceRefresh = typeof options === 'boolean' ? options : Boolean(options?.forceRefresh);
+    const activeOnly = typeof options === 'object' ? Boolean(options?.activeOnly) : false;
+    const cacheKey = activeOnly ? 'stations:summary:active' : 'stations:summary:all';
     return cachedFetch(
-      'stations:summary',
+      cacheKey,
       async () => {
         const res = await axios.get<{ success: boolean; data: StationSummaryDTO[] }>(
           `${API_BASE_URL}/stations`,
-          { params: { summary: true } }
+          { params: { summary: true, ...(activeOnly ? { activeOnly: true } : {}) } }
         );
         return res.data.data;
       },
@@ -125,28 +131,48 @@ export const StationService = {
     );
   },
 
-  async getStationById(id: string, forceRefresh = false): Promise<StationDTO> {
+  async getStationById(
+    id: string,
+    options?: { forceRefresh?: boolean; activeBanksOnly?: boolean; signal?: AbortSignal } | boolean
+  ): Promise<StationDTO> {
+    const forceRefresh = typeof options === 'boolean' ? options : Boolean(options?.forceRefresh);
+    const activeBanksOnly = typeof options === 'object' ? Boolean(options?.activeBanksOnly) : false;
+    const signal = typeof options === 'object' ? options?.signal : undefined;
+    const cacheKey = activeBanksOnly ? `stations:detail:active:${id}` : `stations:detail:${id}`;
+
+    // skipInflightShare=true cuando existe AbortSignal para no abortar promesas compartidas de otros consumidores
     return cachedFetch(
-      `stations:detail:${id}`,
+      cacheKey,
       async () => {
         const res = await axios.get<{ success: boolean; data: StationDTO }>(
-          `${API_BASE_URL}/stations/${id}`
+          `${API_BASE_URL}/stations/${id}`,
+          {
+            params: activeBanksOnly ? { activeBanksOnly: true } : undefined,
+            signal,
+          }
         );
         return res.data.data;
       },
       60_000,
-      forceRefresh
+      forceRefresh,
+      Boolean(signal)
     );
   },
 
   async createStation(data: StationUpsertInput): Promise<StationDTO> {
-    const res = await axios.post<{ success: boolean; data: StationDTO }>(`${API_BASE_URL}/stations`, data);
+    const res = await axios.post<{ success: boolean; data: StationDTO }>(
+      `${API_BASE_URL}/stations`,
+      data
+    );
     invalidateApiCache('stations');
     return res.data.data;
   },
 
   async updateStation(id: string, data: StationUpsertInput): Promise<StationDTO> {
-    const res = await axios.put<{ success: boolean; data: StationDTO }>(`${API_BASE_URL}/stations/${id}`, data);
+    const res = await axios.put<{ success: boolean; data: StationDTO }>(
+      `${API_BASE_URL}/stations/${id}`,
+      data
+    );
     invalidateApiCache('stations');
     return res.data.data;
   },
@@ -183,9 +209,28 @@ export const StationService = {
     invalidateApiCache('stations');
   },
 
-  async getSnapshots(stationId: string): Promise<StationInventorySnapshotDTO[]> {
+  async getSnapshots(
+    stationId: string,
+    options?: { summary?: boolean; signal?: AbortSignal }
+  ): Promise<StationInventorySnapshotDTO[]> {
     const res = await axios.get<{ success: boolean; data: StationInventorySnapshotDTO[] }>(
-      `${API_BASE_URL}/stations/${stationId}/snapshots`
+      `${API_BASE_URL}/stations/${stationId}/snapshots`,
+      {
+        params: options?.summary ? { summary: true } : undefined,
+        signal: options?.signal,
+      }
+    );
+    return res.data.data;
+  },
+
+  async getSnapshotById(
+    stationId: string,
+    snapshotId: string,
+    signal?: AbortSignal
+  ): Promise<StationInventorySnapshotDTO> {
+    const res = await axios.get<{ success: boolean; data: StationInventorySnapshotDTO }>(
+      `${API_BASE_URL}/stations/${stationId}/snapshots/${snapshotId}`,
+      { signal }
     );
     return res.data.data;
   },

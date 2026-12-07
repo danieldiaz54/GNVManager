@@ -25,6 +25,7 @@ import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
 import { getJwtSecret } from '../../application/services/SessionService';
+import { disconnectPrisma } from '../database/prismaClient';
 import authRoutes from './routes/auth.routes';
 import thermodynamicRoutes from './routes/thermodynamic.routes';
 import reconciliationRoutes from './routes/reconciliation.routes';
@@ -39,6 +40,9 @@ import { userRoutes } from './routes/user.routes';
 getJwtSecret();
 
 const app = express();
+
+// 0. Confianza en reverse proxy (Railway/Vercel) para IP real en rate-limit y auditoría de sesiones
+app.set('trust proxy', 1);
 
 // 1. Hardening de Cabeceras HTTP (Helmet) y Compresión Gzip
 app.use(helmet());
@@ -106,21 +110,30 @@ app.get('/api/v1/health', (req: Request, res: Response) => {
 });
 
 // Middleware Global de Manejo de Errores
-app.use((err: any, req: Request, res: Response, next: NextFunction) => {
-  console.error(err.stack);
+app.use((err: { status?: number; message?: string; stack?: string }, _req: Request, res: Response, _next: NextFunction) => {
+  console.error(err.stack ?? err);
   res.status(err.status || 500).json({
-    error: {
-      message: err.message || 'Internal Server Error',
-      ...(process.env.NODE_ENV === 'development' && { stack: err.stack }),
-    },
+    success: false,
+    error: err.message || 'Internal Server Error',
+    ...(process.env.NODE_ENV === 'development' && err.stack ? { stack: err.stack } : {}),
   });
 });
 
-if (process.env.VERCEL !== "1" && !process.env.VITEST) {
+if (process.env.VERCEL !== '1' && !process.env.VITEST) {
   const PORT = process.env.PORT || 3000;
-  app.listen(PORT, () => {
+  const serverInstance = app.listen(PORT, () => {
     console.log(`[Seguridad Activada] Servidor escuchando en el puerto ${PORT}`);
   });
+
+  const shutdown = (signal: string) => {
+    console.log(`[Shutdown] Señal ${signal} recibida. Cerrando servidor y conexiones DB...`);
+    serverInstance.close(() => {
+      void disconnectPrisma().finally(() => process.exit(0));
+    });
+  };
+
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+  process.once('SIGINT', () => shutdown('SIGINT'));
 }
 
 export default app;

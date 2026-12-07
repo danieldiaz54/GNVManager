@@ -550,7 +550,8 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                       <th className="py-3 px-4 font-bold whitespace-nowrap">Fecha</th>
                       <th className="py-3 px-4 font-bold whitespace-nowrap">Placa UAT</th>
                       <th className="py-3 px-4 font-bold whitespace-nowrap">Origen</th>
-                      <th className="py-3 px-4 font-bold whitespace-nowrap">Destino</th>
+                      <th className="py-3 px-4 font-bold whitespace-nowrap">Destino 1</th>
+                      <th className="py-3 px-4 font-bold whitespace-nowrap">Destino 2</th>
                       <th className="py-3 px-4 font-bold text-right whitespace-nowrap">Medido Torre (m³)</th>
                       <th className="py-3 px-4 font-bold text-right whitespace-nowrap">Cargado Est. (m³)</th>
                       <th className="py-3 px-4 font-bold text-right whitespace-nowrap">Descargado UAT (m³)</th>
@@ -574,9 +575,10 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                           {trip.originStation.name}
                         </td>
                         <td className="py-3 px-4 text-[var(--color-text-secondary)] whitespace-nowrap">
-                          {trip.unloadingStops.length === 0
-                            ? 'Sin paradas'
-                            : trip.unloadingStops.map((s) => s.station?.name).join(' → ')}
+                          {trip.unloadingStops[0]?.station?.name || '—'}
+                        </td>
+                        <td className="py-3 px-4 text-[var(--color-text-secondary)] whitespace-nowrap">
+                          {trip.unloadingStops[1]?.station?.name || '—'}
                         </td>
                         <td className="py-3 px-4 text-right font-mono text-[var(--color-text-secondary)] whitespace-nowrap tabular-nums">
                           {trip.totalMeteredVolumeSm3 > 0

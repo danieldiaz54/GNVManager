@@ -5,7 +5,6 @@ import {
   AlertCircle,
   Clock,
   Flame,
-  RotateCcw,
   ChevronDown,
   ChevronRight,
 } from 'lucide-react';
@@ -193,14 +192,6 @@ export default function AforoCalculatorModule() {
     return () => clearTimeout(timer);
   }, [selectedStation, hasAnyPressure, hasValidTemperature, bankPressures, temperatureStr, runAforoCalculation]);
 
-  const handleResetZero = () => {
-    if (isAdmin) {
-      handleStationChange('');
-    } else if (selectedStation) {
-      initializeStationBanks(selectedStation);
-    }
-  };
-
   return (
     <div className="w-full max-w-7xl mx-auto space-y-6 py-4 px-2 sm:px-4 font-sans overflow-hidden">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-[var(--color-border)] gap-3">
@@ -214,15 +205,6 @@ export default function AforoCalculatorModule() {
             </h1>
           </div>
         </div>
-
-        <button
-          type="button"
-          onClick={handleResetZero}
-          className="flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[40px] text-xs font-semibold border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)] rounded-md cursor-pointer w-full sm:w-auto"
-        >
-          <RotateCcw className="w-3.5 h-3.5 text-[var(--color-accent)]" />
-          Limpiar Campos
-        </button>
       </div>
 
       {/* Barra de Estado Compacta (~40px) */}

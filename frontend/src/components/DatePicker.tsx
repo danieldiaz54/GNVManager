@@ -1,4 +1,5 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { DayPicker } from 'react-day-picker';
 import { es } from 'date-fns/locale';
 import { format, parseISO, isValid } from 'date-fns';
@@ -11,16 +12,49 @@ interface DatePickerProps {
   ariaLabel?: string;
 }
 
-export default function DatePicker({ value, onChange, ariaLabel = 'Seleccionar fecha' }: DatePickerProps) {
+export default function DatePicker({
+  value,
+  onChange,
+  ariaLabel = 'Seleccionar fecha',
+}: DatePickerProps) {
   const [open, setOpen] = useState(false);
+  const [coords, setCoords] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const containerRef = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
 
   const selectedDate = value ? parseISO(value) : undefined;
   const validSelected = selectedDate && isValid(selectedDate) ? selectedDate : undefined;
 
+  const updatePosition = useCallback(() => {
+    if (!containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const estimatedWidth = 300;
+    const maxLeft = Math.max(8, window.innerWidth - estimatedWidth - 8);
+    setCoords({
+      top: rect.bottom + 6,
+      left: Math.min(rect.left, maxLeft),
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [open, updatePosition]);
+
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        (!popoverRef.current || !popoverRef.current.contains(target))
+      ) {
         setOpen(false);
       }
     };
@@ -71,25 +105,35 @@ export default function DatePicker({ value, onChange, ariaLabel = 'Seleccionar f
         )}
       </div>
 
-      {open && (
-        <div
-          className="absolute left-0 top-full mt-1.5 z-50 rounded-md border border-[var(--color-border)] bg-white dark:bg-[#18181b] shadow-lg p-3 text-xs text-[var(--color-text-primary)]"
-          style={
-            {
-              '--rdp-accent-color': 'var(--color-accent)',
-              '--rdp-accent-background-color': 'var(--color-accent-subtle)',
-            } as React.CSSProperties
-          }
-        >
-          <DayPicker
-            mode="single"
-            locale={es}
-            selected={validSelected}
-            onSelect={handleSelect}
-            defaultMonth={validSelected}
-          />
-        </div>
-      )}
+      {open &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            style={{
+              position: 'fixed',
+              top: coords.top,
+              left: coords.left,
+              zIndex: 9999,
+            }}
+            className="rounded-md border border-[var(--color-border)] bg-white dark:bg-[#18181b] shadow-lg p-3 text-xs text-[var(--color-text-primary)]"
+          >
+            <DayPicker
+              mode="single"
+              locale={es}
+              selected={validSelected}
+              onSelect={handleSelect}
+              defaultMonth={validSelected}
+              style={
+                {
+                  '--rdp-accent-color': 'var(--color-accent)',
+                  '--rdp-accent-background-color': 'var(--color-accent-subtle)',
+                  '--rdp-today-color': 'var(--color-accent)',
+                } as React.CSSProperties
+              }
+            />
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

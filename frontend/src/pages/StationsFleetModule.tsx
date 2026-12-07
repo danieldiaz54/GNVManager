@@ -46,12 +46,12 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
   const [stationForm, setStationForm] = useState({
     name: '',
     ceco: '',
-    city: 'Montería',
+    city: '',
     stationType: 'HIJA' as 'MADRE' | 'HIJA',
-    atmosphericPressureBar: '1.01325',
-    defaultTempC: '30',
-    dispenserDensity: '0.703',
-    tolerancePercent: '2',
+    atmosphericPressureBar: '',
+    defaultTempC: '',
+    dispenserDensity: '',
+    tolerancePercent: '',
     defaultGasProfileId: '',
   });
 
@@ -60,10 +60,10 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
   const [editingBankId, setEditingBankId] = useState<string | null>(null);
   const [bankForm, setBankForm] = useState({
     label: '',
-    displayOrder: '1',
-    cylinderCount: '10',
-    cylinderCapacityLiters: '150',
-    workingPressureBar: '250',
+    displayOrder: '',
+    cylinderCount: '',
+    cylinderCapacityLiters: '',
+    workingPressureBar: '',
   });
 
   // Trailer form
@@ -73,10 +73,10 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
     plate: '',
     code: '',
     storageModuleId: '',
-    cylinderCount: '12',
-    cylinderCapacityLiters: '2320',
-    defaultValveGroups: '4',
-    workingPressureBar: '250',
+    cylinderCount: '',
+    cylinderCapacityLiters: '',
+    defaultValveGroups: '',
+    workingPressureBar: '',
   });
 
   const loadAll = async () => {
@@ -110,12 +110,12 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
     setStationForm({
       name: '',
       ceco: '',
-      city: 'Montería',
+      city: '',
       stationType: 'HIJA',
-      atmosphericPressureBar: '1.01325',
-      defaultTempC: '30',
-      dispenserDensity: '0.703',
-      tolerancePercent: '2',
+      atmosphericPressureBar: '',
+      defaultTempC: '',
+      dispenserDensity: '',
+      tolerancePercent: '',
       defaultGasProfileId: '',
     });
     setShowStationForm(true);
@@ -181,7 +181,6 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
   };
 
   const openBankForm = (stationId: string, existing?: StationStorageBankDTO) => {
-    const station = stations.find((s) => s.id === stationId);
     setBankTargetStationId(stationId);
     if (existing) {
       setEditingBankId(existing.id);
@@ -196,10 +195,10 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
       setEditingBankId(null);
       setBankForm({
         label: '',
-        displayOrder: String((station?.banks.length ?? 0) + 1),
-        cylinderCount: '10',
-        cylinderCapacityLiters: '150',
-        workingPressureBar: '250',
+        displayOrder: '',
+        cylinderCount: '',
+        cylinderCapacityLiters: '',
+        workingPressureBar: '',
       });
     }
   };
@@ -252,10 +251,10 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
       plate: '',
       code: '',
       storageModuleId: '',
-      cylinderCount: '12',
-      cylinderCapacityLiters: '2320',
-      defaultValveGroups: '4',
-      workingPressureBar: '250',
+      cylinderCount: '',
+      cylinderCapacityLiters: '',
+      defaultValveGroups: '',
+      workingPressureBar: '',
     });
     setShowTrailerForm(true);
   };
@@ -436,7 +435,6 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
                     value={stationForm.name}
                     onChange={(e) => setStationForm((p) => ({ ...p, name: e.target.value }))}
                     className="w-full h-9 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded text-[var(--color-text-primary)]"
-                    placeholder="Ej: EDS La Mota"
                   />
                 </div>
                 <div>
@@ -448,7 +446,6 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
                     value={stationForm.ceco}
                     onChange={(e) => setStationForm((p) => ({ ...p, ceco: e.target.value }))}
                     className="w-full h-9 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded font-mono text-[var(--color-text-primary)]"
-                    placeholder="Ej: 1423"
                   />
                 </div>
                 <div>
@@ -659,7 +656,6 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
                         value={bankForm.label}
                         onChange={(e) => setBankForm((p) => ({ ...p, label: e.target.value }))}
                         className="w-full h-9 px-2.5 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded text-[var(--color-text-primary)]"
-                        placeholder="Ej: Módulo 1 (19 baterías)"
                       />
                     </div>
                     <div>
@@ -826,7 +822,6 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
                     value={trailerForm.plate}
                     onChange={(e) => setTrailerForm((p) => ({ ...p, plate: e.target.value }))}
                     className="w-full h-9 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded font-mono uppercase"
-                    placeholder="Ej: S-04981"
                   />
                 </div>
                 <div>
@@ -838,7 +833,6 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
                     value={trailerForm.code}
                     onChange={(e) => setTrailerForm((p) => ({ ...p, code: e.target.value }))}
                     className="w-full h-9 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded font-mono"
-                    placeholder="Ej: UAT-04981"
                   />
                 </div>
                 <div>

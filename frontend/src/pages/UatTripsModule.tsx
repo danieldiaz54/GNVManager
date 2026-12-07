@@ -80,10 +80,10 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
     trailerId: '',
     tractorPlate: '',
     driverName: '',
-    initialPressureBar: '0',
-    finalPressureBar: '0',
-    initialTempC: '0',
-    finalTempC: '0',
+    initialPressureBar: '',
+    finalPressureBar: '',
+    initialTempC: '',
+    finalTempC: '',
     towerMeterInitial: '',
     towerMeterFinal: '',
     cvMeterInitial: '',
@@ -95,7 +95,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
   const [unloadTripId, setUnloadTripId] = useState('');
   const [unloadStationId, setUnloadStationId] = useState('');
   const [isFinalStop, setIsFinalStop] = useState(false);
-  const [uatTempC, setUatTempC] = useState('30');
+  const [uatTempC, setUatTempC] = useState('');
   const [administratorName, setAdministratorName] = useState('');
   const [massMeterKg, setMassMeterKg] = useState('');
   const [observations, setObservations] = useState('');
@@ -103,8 +103,8 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
   const [bankRows, setBankRows] = useState<BankFormRow[]>([]);
 
   // Quick range applier for valve groups
-  const [rangeFrom, setRangeFrom] = useState('1');
-  const [rangeTo, setRangeTo] = useState('3');
+  const [rangeFrom, setRangeFrom] = useState('');
+  const [rangeTo, setRangeTo] = useState('');
   const [rangePi, setRangePi] = useState('');
   const [rangePf, setRangePf] = useState('');
 
@@ -166,40 +166,33 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
           trip.unloadingStops.length > 0
             ? trip.unloadingStops[trip.unloadingStops.length - 1]
             : null;
-        const lastLoad =
-          trip.loadingEvents.length > 0
-            ? trip.loadingEvents[trip.loadingEvents.length - 1]
-            : null;
 
         const nextRows: CylinderFormRow[] = Array.from({ length: count }, (_, idx) => {
           const cylNum = idx + 1;
           const prevReading = lastStop?.cylinderReadings.find(
             (r) => r.cylinderNumber === cylNum
           );
-          const defaultPi = prevReading
-            ? String(prevReading.finalPressureBar)
-            : lastLoad
-            ? String(lastLoad.finalPressureBar)
-            : '0';
+          const initialPi = prevReading ? String(prevReading.finalPressureBar) : '';
           return {
             cylinderNumber: cylNum,
-            pi: defaultPi,
-            pf: '0',
+            pi: initialPi,
+            pf: '',
           };
         });
         setCylinderRows(nextRows);
-        setRangeTo(String(Math.min(3, count)));
+        setRangeFrom('');
+        setRangeTo('');
       }
 
       if (station) {
-        setUatTempC(String(station.defaultTempC ?? 30));
+        setUatTempC('');
         setBankRows(
           station.banks.map((b) => ({
             bankId: b.id,
             bankLabel: b.label,
             totalCapacityLiters: b.totalCapacityLiters,
-            pi: '0',
-            pf: '0',
+            pi: '',
+            pf: '',
           }))
         );
       }
@@ -326,10 +319,10 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
       setLoadForm((prev) => ({
         ...prev,
         remisionNumber: '',
-        initialPressureBar: '0',
-        finalPressureBar: '0',
-        initialTempC: '0',
-        finalTempC: '0',
+        initialPressureBar: '',
+        finalPressureBar: '',
+        initialTempC: '',
+        finalTempC: '',
         towerMeterInitial: '',
         towerMeterFinal: '',
         cvMeterInitial: '',
@@ -832,7 +825,6 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                   type="text"
                   value={loadForm.remisionNumber}
                   onChange={(e) => setLoadForm((p) => ({ ...p, remisionNumber: e.target.value }))}
-                  placeholder="Ej: 3708"
                   className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded font-mono"
                 />
               </div>
@@ -877,7 +869,6 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                   type="text"
                   value={loadForm.tractorPlate}
                   onChange={(e) => setLoadForm((p) => ({ ...p, tractorPlate: e.target.value }))}
-                  placeholder="Ej: TRM-718"
                   className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded font-mono uppercase"
                 />
               </div>
@@ -889,7 +880,6 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                   type="text"
                   value={loadForm.driverName}
                   onChange={(e) => setLoadForm((p) => ({ ...p, driverName: e.target.value }))}
-                  placeholder="Nombre del conductor"
                   className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded"
                 />
               </div>
@@ -1007,7 +997,6 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                     towerMeterInitial: sanitizeDecimalInput(e.target.value),
                   }))
                 }
-                placeholder="Opcional"
                 className="w-full h-9 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded font-mono tabular-nums"
               />
             </div>
@@ -1026,7 +1015,6 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                     towerMeterFinal: sanitizeDecimalInput(e.target.value),
                   }))
                 }
-                placeholder="Opcional"
                 className="w-full h-9 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded font-mono tabular-nums"
               />
             </div>
@@ -1045,7 +1033,6 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                     cvMeterInitial: sanitizeDecimalInput(e.target.value),
                   }))
                 }
-                placeholder="Opcional"
                 className="w-full h-9 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded font-mono tabular-nums"
               />
             </div>
@@ -1064,7 +1051,6 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                     cvMeterFinal: sanitizeDecimalInput(e.target.value),
                   }))
                 }
-                placeholder="Opcional"
                 className="w-full h-9 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded font-mono tabular-nums"
               />
             </div>
@@ -1170,7 +1156,6 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                   type="text"
                   value={administratorName}
                   onChange={(e) => setAdministratorName(e.target.value)}
-                  placeholder="Quien recibe el descargue"
                   className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded"
                 />
               </div>
@@ -1185,7 +1170,6 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                   value={massMeterKg}
                   onFocus={(e) => e.target.select()}
                   onChange={(e) => setMassMeterKg(sanitizeDecimalInput(e.target.value))}
-                  placeholder="Para estaciones con sensor másico"
                   className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded font-mono tabular-nums"
                 />
               </div>
@@ -1238,22 +1222,22 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                   className="w-12 h-8 px-2 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded font-mono text-center"
                   title="Hasta cilindro"
                 />
+                <span className="text-[11px] font-mono text-[var(--color-text-secondary)]">Pi</span>
                 <input
                   type="text"
                   inputMode="decimal"
                   value={rangePi}
                   onFocus={(e) => e.target.select()}
                   onChange={(e) => setRangePi(sanitizeDecimalInput(e.target.value))}
-                  placeholder="Pi"
                   className="w-16 h-8 px-2 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded font-mono"
                 />
+                <span className="text-[11px] font-mono text-[var(--color-text-secondary)]">Pf</span>
                 <input
                   type="text"
                   inputMode="decimal"
                   value={rangePf}
                   onFocus={(e) => e.target.select()}
                   onChange={(e) => setRangePf(sanitizeDecimalInput(e.target.value))}
-                  placeholder="Pf"
                   className="w-16 h-8 px-2 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded font-mono"
                 />
                 <button

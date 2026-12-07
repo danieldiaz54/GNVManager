@@ -24,7 +24,7 @@ export default function AforoCalculatorModule() {
   const [stations, setStations] = useState<StationDTO[]>([]);
   const [selectedStationId, setSelectedStationId] = useState('');
 
-  const [temperatureStr, setTemperatureStr] = useState('30');
+  const [temperatureStr, setTemperatureStr] = useState('');
   const [bankPressures, setBankPressures] = useState<Record<string, string>>({});
   const [snapshotType, setSnapshotType] = useState<'ADHOC' | 'MIDNIGHT_CUTOFF'>('ADHOC');
   const [notes, setNotes] = useState('');
@@ -45,10 +45,11 @@ export default function AforoCalculatorModule() {
   const initializeStationBanks = useCallback((station: StationDTO) => {
     const initial: Record<string, string> = {};
     station.banks.forEach((b) => {
-      initial[b.id] = '0';
+      initial[b.id] = '';
     });
     setBankPressures(initial);
-    setTemperatureStr(String(station.defaultTempC ?? 30));
+    setTemperatureStr('');
+    setNotes('');
     setResult(null);
     setSaveMessage(null);
     setError(null);
@@ -103,20 +104,28 @@ export default function AforoCalculatorModule() {
   const hasAnyPressure = useMemo(() => {
     if (!selectedStation) return false;
     return selectedStation.banks.some((b) => {
-      const p = parseFloat(bankPressures[b.id] ?? '0');
+      const p = parseFloat(bankPressures[b.id] ?? '');
       return Number.isFinite(p) && p > 0;
     });
   }, [selectedStation, bankPressures]);
+
+  const hasValidTemperature = useMemo(() => {
+    if (temperatureStr.trim() === '') return false;
+    return Number.isFinite(parseFloat(temperatureStr));
+  }, [temperatureStr]);
 
   const runAforoCalculation = useCallback(
     async (saveSnapshot = false) => {
       if (!selectedStation || selectedStation.banks.length === 0) return;
 
       const tempVal = parseFloat(temperatureStr);
-      const safeTemp = Number.isFinite(tempVal) ? tempVal : selectedStation.defaultTempC;
+      if (!Number.isFinite(tempVal)) {
+        if (saveSnapshot) setError('Ingresa la temperatura en °C antes de guardar el corte.');
+        return;
+      }
 
       const banksPayload = selectedStation.banks.map((b) => {
-        const p = parseFloat(bankPressures[b.id] ?? '0');
+        const p = parseFloat(bankPressures[b.id] ?? '');
         return {
           bankId: b.id,
           label: b.label,
@@ -133,7 +142,7 @@ export default function AforoCalculatorModule() {
 
         const res = await thermodynamicsService.calculateInstantAforo({
           stationId: selectedStation.id,
-          temperatureC: safeTemp,
+          temperatureC: tempVal,
           atmosphericPressureBar: selectedStation.atmosphericPressureBar,
           snapshotType,
           saveSnapshot,
@@ -168,15 +177,15 @@ export default function AforoCalculatorModule() {
   );
 
   useEffect(() => {
-    if (!selectedStation || selectedStation.banks.length === 0 || !hasAnyPressure) {
-      if (!hasAnyPressure) setResult(null);
+    if (!selectedStation || selectedStation.banks.length === 0 || !hasAnyPressure || !hasValidTemperature) {
+      if (!hasAnyPressure || !hasValidTemperature) setResult(null);
       return;
     }
     const timer = setTimeout(() => {
       void runAforoCalculation(false);
     }, 250);
     return () => clearTimeout(timer);
-  }, [selectedStation, hasAnyPressure, bankPressures, temperatureStr, runAforoCalculation]);
+  }, [selectedStation, hasAnyPressure, hasValidTemperature, bankPressures, temperatureStr, runAforoCalculation]);
 
   const handleResetZero = () => {
     if (!selectedStation) return;
@@ -203,7 +212,7 @@ export default function AforoCalculatorModule() {
           className="flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[40px] text-xs font-semibold border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)] rounded-md cursor-pointer w-full sm:w-auto"
         >
           <RotateCcw className="w-3.5 h-3.5 text-[var(--color-accent)]" />
-          Reiniciar a Cero
+          Limpiar Campos
         </button>
       </div>
 
@@ -216,7 +225,7 @@ export default function AforoCalculatorModule() {
               ? `Inventario estimado: ${result.totalVolumeSm3.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m³ · ${result.totalMassKg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg`
               : calculating
               ? 'Calculando inventario...'
-              : 'Calculadora en espera — ingresa presiones en bar'}
+              : 'Calculadora en espera — ingresa temperatura y presiones'}
           </span>
         </div>
 
@@ -280,7 +289,6 @@ export default function AforoCalculatorModule() {
               onFocus={(e) => e.target.select()}
               onChange={(e) => setTemperatureStr(sanitizeDecimalInput(e.target.value))}
               className="w-full bg-transparent text-xs font-mono text-[var(--color-text-primary)] focus:outline-none tabular-nums"
-              placeholder="30"
             />
             <span className="text-xs font-mono text-[var(--color-text-secondary)] ml-2">°C</span>
           </div>
@@ -368,34 +376,43 @@ export default function AforoCalculatorModule() {
 
           {/* Barra de Guardado de Corte */}
           {selectedStation.banks.length > 0 && (
-            <div className="p-4 bg-[var(--color-canvas)] border-t border-[var(--color-border)] flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+            <div className="p-4 bg-[var(--color-canvas)] border-t border-[var(--color-border)] flex flex-col lg:flex-row items-stretch lg:items-end justify-between gap-3">
               <div className="flex flex-col sm:flex-row gap-3 flex-1">
-                <select
-                  value={snapshotType}
-                  onChange={(e) =>
-                    setSnapshotType(e.target.value as 'ADHOC' | 'MIDNIGHT_CUTOFF')
-                  }
-                  className="h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] rounded focus:outline-none focus:border-[var(--color-accent)]"
-                >
-                  <option value="ADHOC" className="bg-white dark:bg-[#18181b]">
-                    Verificación física en turno
-                  </option>
-                  <option value="MIDNIGHT_CUTOFF" className="bg-white dark:bg-[#18181b]">
-                    Corte diario 12:00 a.m.
-                  </option>
-                </select>
-                <input
-                  type="text"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Observaciones"
-                  className="flex-1 h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] rounded focus:outline-none focus:border-[var(--color-accent)]"
-                />
+                <div>
+                  <label className="block text-[10px] font-bold text-[var(--color-text-secondary)] uppercase tracking-wider mb-1">
+                    Tipo de Corte
+                  </label>
+                  <select
+                    value={snapshotType}
+                    onChange={(e) =>
+                      setSnapshotType(e.target.value as 'ADHOC' | 'MIDNIGHT_CUTOFF')
+                    }
+                    className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] rounded focus:outline-none focus:border-[var(--color-accent)]"
+                  >
+                    <option value="ADHOC" className="bg-white dark:bg-[#18181b]">
+                      Verificación física en turno
+                    </option>
+                    <option value="MIDNIGHT_CUTOFF" className="bg-white dark:bg-[#18181b]">
+                      Corte diario 12:00 a.m.
+                    </option>
+                  </select>
+                </div>
+                <div className="flex-1">
+                  <label className="block text-[10px] font-bold text-[var(--color-text-secondary)] uppercase tracking-wider mb-1">
+                    Observaciones
+                  </label>
+                  <input
+                    type="text"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] rounded focus:outline-none focus:border-[var(--color-accent)]"
+                  />
+                </div>
               </div>
 
               <button
                 type="button"
-                disabled={!hasAnyPressure || saving}
+                disabled={!hasAnyPressure || !hasValidTemperature || saving}
                 onClick={() => void runAforoCalculation(true)}
                 className="flex items-center justify-center gap-1.5 px-5 py-2.5 min-h-[40px] text-xs font-semibold bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] disabled:opacity-50 disabled:cursor-not-allowed rounded cursor-pointer w-full lg:w-auto"
               >

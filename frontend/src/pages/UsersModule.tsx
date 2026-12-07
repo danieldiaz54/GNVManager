@@ -187,7 +187,6 @@ export default function UsersModule() {
                   type="text"
                   value={form.username}
                   onChange={(e) => setForm((p) => ({ ...p, username: e.target.value }))}
-                  placeholder="Ej: lamota_admin"
                   className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded"
                 />
               </div>
@@ -201,20 +200,18 @@ export default function UsersModule() {
                 type="text"
                 value={form.fullName}
                 onChange={(e) => setForm((p) => ({ ...p, fullName: e.target.value }))}
-                placeholder="Ej: Margarita Pérez"
                 className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded"
               />
             </div>
 
             <div>
               <label className="block text-[11px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
-                {editingId ? 'Nueva Contraseña (opcional)' : 'Contraseña *'}
+                {editingId ? 'Nueva Contraseña (opcional)' : 'Contraseña (mín. 6 caracteres) *'}
               </label>
               <input
                 type="password"
                 value={form.password}
                 onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
-                placeholder={editingId ? 'Dejar vacío para mantener' : 'Mínimo 6 caracteres'}
                 className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded"
               />
             </div>

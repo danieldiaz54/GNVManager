@@ -60,11 +60,12 @@
 
 ---
 
-## 4. Ergonomía Numérica e Inicialización en Reposo
-- **Inicialización Estricta en Cero (0)**:
-  - La consola de despacho arranca siempre en `0` para presiones ($P_1 = 0, P_2 = 0$) y telemetría.
-  - Prohibido precargar valores por defecto (como 50 bar, 250 bar, 30 bar), tanto al montar como al alternar entre *Cargue* y *Descargue*.
-  - Mientras las presiones estén en 0, el sistema debe mostrar un estado neutral de *"Consola en Espera"* y no ejecutar cómputos de fondo innecesarios ni alertar falsos subllenados.
+## 4. Ergonomía de Campos de Texto y Entradas Numéricas (Sin Defaults ni Hints)
+- **Prohibición Absoluta de Valores por Defecto y Hints (`placeholder`)**:
+  - Todo campo de texto o numérico (`<input>`, `<textarea>`) en formularios de creación, filtros y calculadoras **DEBE arrancar estrictamente vacío (`""`)**.
+  - Queda **terminantemente prohibido** precargar valores por defecto (como `0`, `30`, `250`, `Montería`, `1.01325`, etc.) en formularios nuevos o calculadoras. (Solo al **editar** un registro existente se cargan sus valores guardados en base de datos).
+  - Queda **terminantemente prohibido** usar atributos `placeholder` (hints o ejemplos fantasma dentro de la caja de texto). La descripción y unidad del campo deben comunicarse únicamente a través de su etiqueta `<label>` visible.
+  - Mientras las presiones o temperaturas estén vacías, el sistema debe permanecer en estado neutral de espera y no ejecutar cómputos innecesarios ni mostrar alertas falsas.
 - **Edición Numérica Impecable (Sin ceros a la izquierda)**:
   - En cualquier input de presiones o medidas:
     1. `onFocus={(e) => e.target.select()}`: Selección total del contenido al hacer clic o tabular.

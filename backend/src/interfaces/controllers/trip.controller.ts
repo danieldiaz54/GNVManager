@@ -94,6 +94,107 @@ function resolveMeteredVolume(ev: z.infer<typeof loadingEventInputSchema>): numb
   return 0;
 }
 
+async function computeUnloadingCalculations(
+  tripId: string,
+  payload: z.infer<typeof unloadingStopSchema>,
+  req: AuthenticatedRequest
+) {
+  const admin = isAdminRole(req.user?.role);
+  if (!admin) {
+    if (!req.user?.stationId || req.user.stationType === 'MADRE') {
+      throw Object.assign(
+        new Error('Solo administradores o usuarios de estación receptora pueden registrar descargues.'),
+        { statusCode: 403 }
+      );
+    }
+    payload.stationId = req.user.stationId;
+  }
+
+  const [trip, station] = await Promise.all([
+    prisma.uatTrip.findUnique({
+      where: { id: tripId },
+      include: {
+        originStation: true,
+        trailer: true,
+        loadingEvents: { orderBy: { eventDate: 'asc' } },
+        unloadingStops: { orderBy: { stopOrder: 'asc' } },
+      },
+    }),
+    prisma.station.findUnique({ where: { id: payload.stationId } }),
+  ]);
+
+  if (!trip) {
+    throw Object.assign(new Error('Viaje no encontrado'), { statusCode: 404 });
+  }
+  if (!station) {
+    throw Object.assign(new Error('Estación destino no encontrada'), { statusCode: 404 });
+  }
+
+  const gasComposition = await resolveGasComposition(
+    trip.gasProfileId ?? station.defaultGasProfileId ?? trip.originStation.defaultGasProfileId
+  );
+
+  // Cálculo cilindro por cilindro (llave por llave) para la UAT
+  const uatBatch = thermo.calculateCylinderBatchTransfer(
+    payload.cylinders.map((c) => ({
+      cylinderNumber: c.cylinderNumber,
+      initialPressureBarg: c.initialPressureBar,
+      finalPressureBarg: c.finalPressureBar,
+      volumeLiters: trip.trailer.cylinderCapacityLiters,
+    })),
+    payload.uatTempC,
+    payload.uatTempC,
+    'DESCARGUE',
+    station.atmosphericPressureBar ?? STANDARD_PRESSURE_BAR,
+    gasComposition
+  );
+
+  // Cálculo por almacenaje local en EDS (CARGUE = Pf - Pi)
+  const bankTempC = payload.ambientTempC ?? payload.uatTempC;
+  const bankResults = payload.banks.map((b, idx) => {
+    const resBank = thermo.calculateCylinderBatchTransfer(
+      [
+        {
+          cylinderNumber: idx + 1,
+          initialPressureBarg: b.initialPressureBar,
+          finalPressureBarg: b.finalPressureBar,
+          volumeLiters: b.totalCapacityLiters,
+        },
+      ],
+      bankTempC,
+      bankTempC,
+      'CARGUE',
+      station.atmosphericPressureBar ?? STANDARD_PRESSURE_BAR,
+      gasComposition
+    );
+    return {
+      bankId: b.bankId ?? null,
+      bankLabel: b.bankLabel,
+      initialPressureBar: b.initialPressureBar,
+      finalPressureBar: b.finalPressureBar,
+      calculatedVolumeSm3: resBank.totalVolumeSm3,
+      calculatedMassKg: resBank.totalMassKg,
+    };
+  });
+
+  const totalBankVolumeSm3 = Number(
+    bankResults.reduce((acc, b) => acc + b.calculatedVolumeSm3, 0).toFixed(2)
+  );
+  const totalBankMassKg = Number(
+    bankResults.reduce((acc, b) => acc + b.calculatedMassKg, 0).toFixed(2)
+  );
+
+  return {
+    trip,
+    station,
+    gasComposition,
+    uatBatch,
+    bankResults,
+    totalBankVolumeSm3,
+    totalBankMassKg,
+  };
+}
+
 export const tripController = {
   async getTrips(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
@@ -480,6 +581,48 @@ export const tripController = {
     }
   },
 
+  async previewUnloadingStop(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const tripId = getParamId(req);
+      if (!tripId) {
+        res.status(400).json({ success: false, error: 'ID de viaje inválido' });
+        return;
+      }
+
+      const payload = unloadingStopSchema.parse(req.body);
+      const { uatBatch, bankResults, totalBankVolumeSm3, totalBankMassKg } =
+        await computeUnloadingCalculations(tripId, payload, req);
+
+      res.json({
+        success: true,
+        data: {
+          totalUatVolumeSm3: uatBatch.totalVolumeSm3,
+          totalUatMassKg: uatBatch.totalMassKg,
+          totalBankVolumeSm3,
+          totalBankMassKg,
+          cylinders: uatBatch.items.map((item) => ({
+            cylinderNumber: item.cylinderNumber,
+            volumeSm3: item.volumeSm3,
+            massKg: item.massKg,
+          })),
+          banks: bankResults.map((b) => ({
+            bankId: b.bankId,
+            bankLabel: b.bankLabel,
+            calculatedVolumeSm3: b.calculatedVolumeSm3,
+            calculatedMassKg: b.calculatedMassKg,
+          })),
+        },
+      });
+    } catch (error) {
+      const customErr = error as { statusCode?: number; message?: string };
+      if (customErr.statusCode) {
+        res.status(customErr.statusCode).json({ success: false, error: customErr.message });
+        return;
+      }
+      handleControllerError(res, error, 'Error calculando vista previa de descargue');
+    }
+  },
+
   async addUnloadingStop(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const tripId = getParamId(req);
@@ -489,93 +632,15 @@ export const tripController = {
       }
 
       const payload = unloadingStopSchema.parse(req.body);
-      const admin = isAdminRole(req.user?.role);
-      if (!admin) {
-        if (!req.user?.stationId || req.user.stationType === 'MADRE') {
-          res.status(403).json({
-            success: false,
-            error: 'Solo administradores o usuarios de estación receptora pueden registrar descargues.',
-          });
-          return;
-        }
-        payload.stationId = req.user.stationId;
-      }
-
-      const [trip, station] = await Promise.all([
-        prisma.uatTrip.findUnique({
-          where: { id: tripId },
-          include: {
-            originStation: true,
-            trailer: true,
-            loadingEvents: { orderBy: { eventDate: 'asc' } },
-            unloadingStops: { orderBy: { stopOrder: 'asc' } },
-          },
-        }),
-        prisma.station.findUnique({ where: { id: payload.stationId } }),
-      ]);
-
-      if (!trip) {
-        res.status(404).json({ success: false, error: 'Viaje no encontrado' });
-        return;
-      }
-      if (!station) {
-        res.status(404).json({ success: false, error: 'Estación destino no encontrada' });
-        return;
-      }
-
-      const gasComposition = await resolveGasComposition(
-        trip.gasProfileId ?? station.defaultGasProfileId ?? trip.originStation.defaultGasProfileId
-      );
-
-      // Cálculo cilindro por cilindro (llave por llave) para la UAT
-      const uatBatch = thermo.calculateCylinderBatchTransfer(
-        payload.cylinders.map((c) => ({
-          cylinderNumber: c.cylinderNumber,
-          initialPressureBarg: c.initialPressureBar,
-          finalPressureBarg: c.finalPressureBar,
-          volumeLiters: trip.trailer.cylinderCapacityLiters,
-        })),
-        payload.uatTempC,
-        payload.uatTempC,
-        'DESCARGUE',
-        station.atmosphericPressureBar ?? STANDARD_PRESSURE_BAR,
-        gasComposition
-      );
-
-      // Cálculo por almacenaje local en EDS (CARGUE = Pf - Pi)
-      const bankTempC = payload.ambientTempC ?? payload.uatTempC;
-      const bankResults = payload.banks.map((b, idx) => {
-        const resBank = thermo.calculateCylinderBatchTransfer(
-          [
-            {
-              cylinderNumber: idx + 1,
-              initialPressureBarg: b.initialPressureBar,
-              finalPressureBarg: b.finalPressureBar,
-              volumeLiters: b.totalCapacityLiters,
-            },
-          ],
-          bankTempC,
-          bankTempC,
-          'CARGUE',
-          station.atmosphericPressureBar ?? STANDARD_PRESSURE_BAR,
-          gasComposition
-        );
-        return {
-          bankId: b.bankId ?? null,
-          bankLabel: b.bankLabel,
-          initialPressureBar: b.initialPressureBar,
-          finalPressureBar: b.finalPressureBar,
-          calculatedVolumeSm3: resBank.totalVolumeSm3,
-          calculatedMassKg: resBank.totalMassKg,
-        };
-      });
-
-      const totalBankVolumeSm3 = Number(
-        bankResults.reduce((acc, b) => acc + b.calculatedVolumeSm3, 0).toFixed(2)
-      );
-      const totalBankMassKg = Number(
-        bankResults.reduce((acc, b) => acc + b.calculatedMassKg, 0).toFixed(2)
-      );
+      const {
+        trip,
+        station,
+        gasComposition,
+        uatBatch,
+        bankResults,
+        totalBankVolumeSm3,
+        totalBankMassKg,
+      } = await computeUnloadingCalculations(tripId, payload, req);
 
       const massMeterSm3 =
         typeof payload.massMeterKg === 'number' && payload.massMeterKg > 0

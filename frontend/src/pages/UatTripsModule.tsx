@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { StationDTO, StationService } from '../core/api/station.service';
 import { TrailerService, TrailerUnitDTO } from '../core/api/trailer.service';
-import { TripService, UatTripDTO } from '../core/api/trip.service';
+import { TripService, UatTripDTO, UnloadingPreviewResult } from '../core/api/trip.service';
 import { sanitizeDecimalInput } from '../core/utils/inputSanitizers';
 import { useAuth } from '../context/AuthContext';
 import DatePicker from '../components/DatePicker';
@@ -101,6 +101,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
   const [observations, setObservations] = useState('');
   const [cylinderRows, setCylinderRows] = useState<CylinderFormRow[]>([]);
   const [bankRows, setBankRows] = useState<BankFormRow[]>([]);
+  const [unloadPreview, setUnloadPreview] = useState<UnloadingPreviewResult | null>(null);
 
   const loadData = useCallback(async () => {
     try {
@@ -225,6 +226,61 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
       }
     }
   }, [activeTab, unloadTripId, unloadStationId, initUnloadingForTripAndStation]);
+
+  useEffect(() => {
+    if (activeTab !== 'unloading' || !unloadTripId || !unloadStationId || cylinderRows.length === 0) {
+      setUnloadPreview(null);
+      return;
+    }
+
+    const tempVal = parseFloat(uatTempC);
+    if (!Number.isFinite(tempVal)) {
+      setUnloadPreview(null);
+      return;
+    }
+
+    const hasAnyInput =
+      cylinderRows.some((c) => (parseFloat(c.pi) || 0) > (parseFloat(c.pf) || 0)) ||
+      bankRows.some((b) => (parseFloat(b.pf) || 0) > (parseFloat(b.pi) || 0));
+
+    if (!hasAnyInput) {
+      setUnloadPreview(null);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void TripService.previewUnloadingStop(unloadTripId, {
+        stationId: unloadStationId,
+        isFinalStop,
+        uatTempC: tempVal,
+        ambientTempC: tempVal,
+        cylinders: cylinderRows.map((c) => ({
+          cylinderNumber: c.cylinderNumber,
+          initialPressureBar: parseFloat(c.pi) || 0,
+          finalPressureBar: parseFloat(c.pf) || 0,
+        })),
+        banks: bankRows.map((b) => ({
+          bankId: b.bankId,
+          bankLabel: b.bankLabel,
+          totalCapacityLiters: b.totalCapacityLiters,
+          initialPressureBar: parseFloat(b.pi) || 0,
+          finalPressureBar: parseFloat(b.pf) || 0,
+        })),
+      })
+        .then((res) => {
+          if (!cancelled) setUnloadPreview(res);
+        })
+        .catch(() => {
+          if (!cancelled) setUnloadPreview(null);
+        });
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [activeTab, unloadTripId, unloadStationId, uatTempC, isFinalStop, cylinderRows, bankRows]);
 
   const handleOpenBalance = async (tripId: string) => {
     try {
@@ -1187,11 +1243,18 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
 
           {/* Captura Cilindro por Cilindro de la UAT */}
           <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg overflow-hidden">
-            <div className="px-5 py-3 bg-[var(--color-canvas)] border-b border-[var(--color-border)] flex items-center gap-2">
-              <Droplets className="w-4 h-4 text-[var(--color-accent)]" />
-              <span className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-primary)]">
-                Presiones de la UAT
-              </span>
+            <div className="px-5 py-3 bg-[var(--color-canvas)] border-b border-[var(--color-border)] flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Droplets className="w-4 h-4 text-[var(--color-accent)]" />
+                <span className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-primary)]">
+                  Presiones de la UAT
+                </span>
+              </div>
+              {unloadPreview && (
+                <span className="text-xs font-mono font-bold text-[var(--color-accent)] tabular-nums">
+                  Total descargado: {unloadPreview.totalUatVolumeSm3.toFixed(2)} m³
+                </span>
+              )}
             </div>
 
             <div className="overflow-x-auto w-full">
@@ -1202,6 +1265,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                     <th className="py-2 px-4">Presión Inicial (bar)</th>
                     <th className="py-2 px-4">Presión Final (bar)</th>
                     <th className="py-2 px-4 text-right">Presión Descargada (bar)</th>
+                    <th className="py-2 px-4 text-right">Descargado (m³)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--color-border)] font-mono">
@@ -1209,6 +1273,9 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                     const piNum = parseFloat(row.pi) || 0;
                     const pfNum = parseFloat(row.pf) || 0;
                     const diff = Math.max(0, piNum - pfNum);
+                    const cylVol = unloadPreview?.cylinders.find(
+                      (c) => c.cylinderNumber === row.cylinderNumber
+                    );
                     return (
                       <tr key={row.cylinderNumber} className="hover:bg-[var(--color-surface-hover)]">
                         <td className="py-2 px-4 font-bold text-[var(--color-text-primary)]">
@@ -1248,8 +1315,11 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                             className="w-28 h-8 px-2.5 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded font-bold tabular-nums"
                           />
                         </td>
-                        <td className="py-2 px-4 text-right font-semibold text-[var(--color-accent)] tabular-nums">
+                        <td className="py-2 px-4 text-right font-semibold text-[var(--color-text-secondary)] tabular-nums">
                           {diff.toFixed(1)} bar
+                        </td>
+                        <td className="py-2 px-4 text-right font-bold text-[var(--color-accent)] tabular-nums">
+                          {cylVol ? cylVol.volumeSm3.toFixed(2) : '0.00'}
                         </td>
                       </tr>
                     );
@@ -1261,10 +1331,15 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
 
           {/* Captura de Almacenajes Locales de la EDS */}
           <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg overflow-hidden">
-            <div className="px-5 py-3 bg-[var(--color-canvas)] border-b border-[var(--color-border)]">
+            <div className="px-5 py-3 bg-[var(--color-canvas)] border-b border-[var(--color-border)] flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-primary)]">
                 Almacenajes Locales de la Estación Receptora
               </span>
+              {unloadPreview && bankRows.length > 0 && (
+                <span className="text-xs font-mono font-bold text-[var(--color-accent)] tabular-nums">
+                  Total ganado: {unloadPreview.totalBankVolumeSm3.toFixed(2)} m³
+                </span>
+              )}
             </div>
 
             {bankRows.length === 0 ? (
@@ -1281,6 +1356,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                       <th className="py-2 px-4">Presión Inicial (bar)</th>
                       <th className="py-2 px-4">Presión Final (bar)</th>
                       <th className="py-2 px-4 text-right">Presión Ganada (bar)</th>
+                      <th className="py-2 px-4 text-right">Ganado (m³)</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--color-border)] font-mono">
@@ -1288,6 +1364,9 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                       const piNum = parseFloat(b.pi) || 0;
                       const pfNum = parseFloat(b.pf) || 0;
                       const diff = Math.max(0, pfNum - piNum);
+                      const bankVol = unloadPreview?.banks.find(
+                        (bk) => bk.bankId === b.bankId || bk.bankLabel === b.bankLabel
+                      );
                       return (
                         <tr key={b.bankId} className="hover:bg-[var(--color-surface-hover)]">
                           <td className="py-2 px-4 font-sans font-semibold text-[var(--color-text-primary)]">
@@ -1330,8 +1409,11 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                               className="w-28 h-8 px-2.5 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded font-bold tabular-nums"
                             />
                           </td>
-                          <td className="py-2 px-4 text-right font-semibold text-[var(--color-accent)] tabular-nums">
+                          <td className="py-2 px-4 text-right font-semibold text-[var(--color-text-secondary)] tabular-nums">
                             +{diff.toFixed(1)} bar
+                          </td>
+                          <td className="py-2 px-4 text-right font-bold text-[var(--color-accent)] tabular-nums">
+                            {bankVol ? bankVol.calculatedVolumeSm3.toFixed(2) : '0.00'}
                           </td>
                         </tr>
                       );

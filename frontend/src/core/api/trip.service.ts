@@ -155,6 +155,24 @@ export interface UnloadingStopInput {
   }>;
 }
 
+export interface UnloadingPreviewResult {
+  totalUatVolumeSm3: number;
+  totalUatMassKg: number;
+  totalBankVolumeSm3: number;
+  totalBankMassKg: number;
+  cylinders: Array<{
+    cylinderNumber: number;
+    volumeSm3: number;
+    massKg: number;
+  }>;
+  banks: Array<{
+    bankId: string | null;
+    bankLabel: string;
+    calculatedVolumeSm3: number;
+    calculatedMassKg: number;
+  }>;
+}
+
 export const TripService = {
   async getTrips(filters?: { status?: string; trailerId?: string; originStationId?: string }): Promise<UatTripDTO[]> {
     const res = await axios.get<{ success: boolean; data: UatTripDTO[] }>(`${API_BASE_URL}/trips`, {
@@ -176,6 +194,17 @@ export const TripService = {
   async addLoadingEvent(tripId: string, data: LoadingEventInput): Promise<UatTripDTO> {
     const res = await axios.post<{ success: boolean; data: UatTripDTO }>(
       `${API_BASE_URL}/trips/${tripId}/loading-events`,
+      data
+    );
+    return res.data.data;
+  },
+
+  async previewUnloadingStop(
+    tripId: string,
+    data: UnloadingStopInput
+  ): Promise<UnloadingPreviewResult> {
+    const res = await axios.post<{ success: boolean; data: UnloadingPreviewResult }>(
+      `${API_BASE_URL}/trips/${tripId}/unloading-preview`,
       data
     );
     return res.data.data;

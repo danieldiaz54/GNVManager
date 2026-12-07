@@ -12,14 +12,19 @@ export default function HomeModule() {
   const [storageCount, setStorageCount] = useState<number>(0);
   const [stationCount, setStationCount] = useState<number>(0);
   const [activeTripCount, setActiveTripCount] = useState<number>(0);
-  const { user, isAdmin } = useAuth();
+  const {
+    user,
+    canViewStationsAndFleet,
+    canManageGasAndStorage,
+    canManageUsers,
+  } = useAuth();
 
   useEffect(() => {
     TripService.getTrips()
       .then((res) => setActiveTripCount(res.filter((t) => t.status !== 'CERRADO').length))
       .catch(() => setActiveTripCount(0));
 
-    if (isAdmin) {
+    if (canManageGasAndStorage) {
       thermodynamicsService.getGasProfiles()
         .then((res) => setProfileCount(res.length))
         .catch(() => setProfileCount(0));
@@ -27,12 +32,14 @@ export default function HomeModule() {
       StorageService.getModules()
         .then((res) => setStorageCount(res.length))
         .catch(() => setStorageCount(0));
+    }
 
+    if (canViewStationsAndFleet) {
       StationService.getStations()
         .then((res) => setStationCount(res.length))
         .catch(() => setStationCount(0));
     }
-  }, [isAdmin]);
+  }, [canManageGasAndStorage, canViewStationsAndFleet]);
 
   const timeGreeting = () => {
     const hour = new Date().getHours();
@@ -100,7 +107,12 @@ export default function HomeModule() {
     },
   ];
 
-  const modules = isAdmin ? [...coreModules, ...adminModules] : coreModules;
+  const modules = [
+    ...coreModules,
+    ...(canViewStationsAndFleet ? adminModules.slice(0, 2) : []),
+    ...(canManageGasAndStorage ? adminModules.slice(2, 4) : []),
+    ...(canManageUsers ? adminModules.slice(4, 5) : []),
+  ];
 
   return (
     <div className="w-full max-w-5xl mx-auto space-y-6 py-4 sm:py-6 px-2 sm:px-4 font-sans">

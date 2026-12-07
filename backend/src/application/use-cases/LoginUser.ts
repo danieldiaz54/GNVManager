@@ -1,19 +1,11 @@
 import bcrypt from 'bcrypt';
-import jwt from 'jsonwebtoken';
 import { IUserRepository } from '../../domain/repositories/IUserRepository';
+import {
+  IssuedSessionResult,
+  sessionService,
+} from '../services/SessionService';
 
-export interface LoginResult {
-  token: string;
-  user: {
-    id?: string;
-    username: string;
-    fullName?: string | null;
-    role: string;
-    stationId?: string | null;
-    stationName?: string | null;
-    stationType?: string | null;
-  };
-}
+export type LoginResult = IssuedSessionResult;
 
 export class LoginUserUseCase {
   private repository: IUserRepository;
@@ -22,10 +14,14 @@ export class LoginUserUseCase {
     this.repository = repository;
   }
 
-  public async execute(username: string, passwordPlain: string): Promise<LoginResult> {
+  public async execute(
+    username: string,
+    passwordPlain: string,
+    meta: { userAgent?: string | null; ipAddress?: string | null } = {}
+  ): Promise<LoginResult> {
     const user = await this.repository.findByUsername(username);
 
-    if (!user || user.active === false) {
+    if (!user || !user.id || user.active === false) {
       throw new Error('Credenciales inválidas');
     }
 
@@ -35,34 +31,16 @@ export class LoginUserUseCase {
       throw new Error('Credenciales inválidas');
     }
 
-    const normalizedRole =
-      user.role.toUpperCase() === 'ADMIN' ? 'ADMIN' : 'STATION_USER';
-
-    const secret = process.env.JWT_SECRET || 'fallback_secret';
-    const token = jwt.sign(
+    return sessionService.createSession(
       {
         id: user.id,
         username: user.username,
-        role: normalizedRole,
+        fullName: user.fullName ?? null,
+        role: user.role,
         stationId: user.stationId ?? null,
-        stationName: user.station?.name ?? null,
-        stationType: user.station?.stationType ?? null,
+        station: user.station ?? null,
       },
-      secret,
-      { expiresIn: (process.env.JWT_EXPIRATION || '8h') as jwt.SignOptions['expiresIn'] }
+      meta
     );
-
-    return {
-      token,
-      user: {
-        id: user.id,
-        username: user.username,
-        fullName: user.fullName,
-        role: normalizedRole,
-        stationId: user.stationId ?? null,
-        stationName: user.station?.name ?? null,
-        stationType: user.station?.stationType ?? null,
-      },
-    };
   }
 }

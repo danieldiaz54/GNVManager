@@ -21,7 +21,7 @@ import { sanitizeDecimalInput } from '../core/utils/inputSanitizers';
 import { useAuth } from '../context/AuthContext';
 
 export default function AforoCalculatorModule() {
-  const { isAdmin } = useAuth();
+  const { isAdminOrSuper, canSaveAforo } = useAuth();
   const [stations, setStations] = useState<StationDTO[]>([]);
   const [selectedStationId, setSelectedStationId] = useState('');
 
@@ -76,7 +76,7 @@ export default function AforoCalculatorModule() {
         const stList = await StationService.getStations();
         setStations(stList);
 
-        if (!isAdmin && stList.length === 1 && stList[0]) {
+        if (!isAdminOrSuper && stList.length === 1 && stList[0]) {
           setSelectedStationId(stList[0].id);
           initializeStationBanks(stList[0]);
           void loadSnapshots(stList[0].id);
@@ -89,7 +89,7 @@ export default function AforoCalculatorModule() {
       }
     };
     void init();
-  }, [isAdmin, initializeStationBanks, loadSnapshots]);
+  }, [isAdminOrSuper, initializeStationBanks, loadSnapshots]);
 
   const handleStationChange = (nextId: string) => {
     setSelectedStationId(nextId);
@@ -257,10 +257,10 @@ export default function AforoCalculatorModule() {
           <select
             value={selectedStationId}
             onChange={(e) => handleStationChange(e.target.value)}
-            disabled={loading || !isAdmin}
+            disabled={loading || !isAdminOrSuper}
             className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] rounded focus:outline-none focus:border-[var(--color-accent)] disabled:opacity-75"
           >
-            {isAdmin && <option value="" className="bg-white dark:bg-[#18181b]" />}
+            {isAdminOrSuper && <option value="" className="bg-white dark:bg-[#18181b]" />}
             {stations.map((st) => (
               <option key={st.id} value={st.id} className="bg-white dark:bg-[#18181b]">
                 {st.name}
@@ -364,7 +364,7 @@ export default function AforoCalculatorModule() {
           )}
 
           {/* Barra de Guardado de Corte */}
-          {selectedStation.banks.length > 0 && (
+          {canSaveAforo && selectedStation.banks.length > 0 && (
             <div className="p-4 bg-[var(--color-canvas)] border-t border-[var(--color-border)] flex flex-col lg:flex-row items-stretch lg:items-end justify-between gap-3">
               <div className="flex-1">
                 <label className="block text-[10px] font-bold text-[var(--color-text-secondary)] uppercase tracking-wider mb-1">

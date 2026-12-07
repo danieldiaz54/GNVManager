@@ -38,10 +38,15 @@ interface BankFormRow {
 }
 
 export default function UatTripsModule({ initialTab = 'list' }: UatTripsModuleProps) {
-  const { isAdmin, user } = useAuth();
+  const {
+    isSuperAdmin,
+    isAdminOrSuper,
+    canOperateLoading,
+    canOperateUnloading,
+  } = useAuth();
   const navigate = useNavigate();
-  const canLoad = isAdmin || user?.stationType === 'MADRE';
-  const canUnload = isAdmin || user?.stationType !== 'MADRE';
+  const canLoad = canOperateLoading;
+  const canUnload = canOperateUnloading;
 
   const [activeTab, setActiveTab] = useState<TripTab>(initialTab);
 
@@ -115,7 +120,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
       setStations(st);
       setTrailers(trl);
 
-      if (!isAdmin && st.length === 1 && st[0]) {
+      if (!isAdminOrSuper && st.length === 1 && st[0]) {
         const ownStation = st[0];
         if (ownStation.stationType === 'MADRE') {
           setLoadForm((prev) => ({
@@ -133,7 +138,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
     } finally {
       setLoading(false);
     }
-  }, [isAdmin]);
+  }, [isAdminOrSuper]);
 
   useEffect(() => {
     void loadData();
@@ -645,7 +650,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                             >
                               <Eye className="w-3.5 h-3.5" />
                             </button>
-                            {isAdmin && (
+                            {isSuperAdmin && (
                               <button
                                 type="button"
                                 onClick={() => void handleDeleteTrip(trip)}
@@ -896,10 +901,10 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                 <select
                   value={loadForm.originStationId}
                   onChange={(e) => setLoadForm((p) => ({ ...p, originStationId: e.target.value }))}
-                  disabled={!isAdmin}
+                  disabled={!isAdminOrSuper}
                   className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded disabled:opacity-75"
                 >
-                  {isAdmin && <option value="" className="bg-white dark:bg-[#18181b]" />}
+                  {isAdminOrSuper && <option value="" className="bg-white dark:bg-[#18181b]" />}
                   {stations.map((s) => (
                     <option key={s.id} value={s.id} className="bg-white dark:bg-[#18181b]">
                       {s.name}
@@ -1182,10 +1187,10 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                     setUnloadStationId(e.target.value);
                     initUnloadingForTripAndStation(unloadTripId, e.target.value);
                   }}
-                  disabled={!isAdmin}
+                  disabled={!isAdminOrSuper}
                   className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded disabled:opacity-75"
                 >
-                  {isAdmin && <option value="" className="bg-white dark:bg-[#18181b]" />}
+                  {isAdminOrSuper && <option value="" className="bg-white dark:bg-[#18181b]" />}
                   {stations.map((s) => (
                     <option key={s.id} value={s.id} className="bg-white dark:bg-[#18181b]">
                       {s.name}

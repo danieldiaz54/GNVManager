@@ -2,7 +2,9 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import {
   AuthenticatedRequest,
+  isAdminOrSuperRole,
   isAdminRole,
+  isSuperAdminRole,
 } from '../../infrastructure/webserver/middlewares/auth.middleware';
 import { CalculateThermodynamicTransferUseCase } from '../../application/use-cases/CalculateThermodynamicTransfer';
 import { CylinderTransferInput, STANDARD_PRESSURE_BAR } from '../../domain/entities/Thermodynamics';
@@ -99,11 +101,17 @@ async function computeUnloadingCalculations(
   payload: z.infer<typeof unloadingStopSchema>,
   req: AuthenticatedRequest
 ) {
-  const admin = isAdminRole(req.user?.role);
-  if (!admin) {
+  if (isAdminRole(req.user?.role)) {
+    throw Object.assign(
+      new Error('Los administradores operan en modo solo consulta y no pueden registrar descargues.'),
+      { statusCode: 403 }
+    );
+  }
+  const superAdmin = isSuperAdminRole(req.user?.role);
+  if (!superAdmin) {
     if (!req.user?.stationId || req.user.stationType === 'MADRE') {
       throw Object.assign(
-        new Error('Solo administradores o usuarios de estación receptora pueden registrar descargues.'),
+        new Error('Solo operadores de estación receptora pueden registrar descargues.'),
         { statusCode: 403 }
       );
     }
@@ -205,7 +213,7 @@ export const tripController = {
   async getTrips(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { status, trailerId, originStationId } = req.query;
-      const admin = isAdminRole(req.user?.role);
+      const canViewAll = isAdminOrSuperRole(req.user?.role);
       const userStationId = req.user?.stationId ?? null;
       const userStationType = req.user?.stationType ?? null;
 
@@ -217,7 +225,7 @@ export const tripController = {
         where.originStationId = originStationId;
       }
 
-      if (!admin) {
+      if (!canViewAll) {
         if (!userStationId) {
           res.status(200).json({ success: true, data: [] });
           return;
@@ -225,9 +233,9 @@ export const tripController = {
         if (userStationType === 'MADRE') {
           where.originStationId = userStationId;
         } else {
-          // Usuario de Estación Hija: ve viajes ABIERTOS (para poder descargar) o viajes donde su estación participó
+          // Operador de Estación Hija: ve viajes activos (ABIERTO/DESPACHADO) o viajes donde su estación participó
           where.OR = [
-            { status: 'ABIERTO' },
+            { status: { in: ['ABIERTO', 'DESPACHADO'] } },
             { unloadingStops: { some: { stationId: userStationId } } },
           ];
         }
@@ -287,11 +295,12 @@ export const tripController = {
         return;
       }
 
-      if (!isAdminRole(req.user?.role)) {
+      if (!isAdminOrSuperRole(req.user?.role)) {
         const userStationId = req.user?.stationId;
         const allowed =
           trip.originStationId === userStationId ||
           trip.status === 'ABIERTO' ||
+          trip.status === 'DESPACHADO' ||
           trip.unloadingStops.some((s) => s.stationId === userStationId);
         if (!allowed) {
           res.status(403).json({ success: false, error: 'No tienes acceso a este viaje.' });
@@ -332,14 +341,22 @@ export const tripController = {
 
   async createTrip(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
-      const parsed = createTripSchema.parse(req.body);
-      const admin = isAdminRole(req.user?.role);
+      if (isAdminRole(req.user?.role)) {
+        res.status(403).json({
+          success: false,
+          error: 'Los administradores operan en modo solo consulta y no pueden crear viajes.',
+        });
+        return;
+      }
 
-      if (!admin) {
+      const parsed = createTripSchema.parse(req.body);
+      const superAdmin = isSuperAdminRole(req.user?.role);
+
+      if (!superAdmin) {
         if (!req.user?.stationId || req.user.stationType !== 'MADRE') {
           res.status(403).json({
             success: false,
-            error: 'Solo administradores o usuarios de Estación Madre pueden crear viajes.',
+            error: 'Solo operadores de Estación Madre pueden crear viajes.',
           });
           return;
         }
@@ -476,11 +493,19 @@ export const tripController = {
         return;
       }
 
-      const admin = isAdminRole(req.user?.role);
-      if (!admin && req.user?.stationType !== 'MADRE') {
+      if (isAdminRole(req.user?.role)) {
         res.status(403).json({
           success: false,
-          error: 'Solo administradores o usuarios de Estación Madre pueden registrar cargues o requintes.',
+          error: 'Los administradores operan en modo solo consulta y no pueden registrar requintes.',
+        });
+        return;
+      }
+
+      const superAdmin = isSuperAdminRole(req.user?.role);
+      if (!superAdmin && req.user?.stationType !== 'MADRE') {
+        res.status(403).json({
+          success: false,
+          error: 'Solo operadores de Estación Madre pueden registrar cargues o requintes.',
         });
         return;
       }
@@ -502,7 +527,7 @@ export const tripController = {
         });
         return;
       }
-      if (!admin && trip.originStationId !== req.user?.stationId) {
+      if (!superAdmin && trip.originStationId !== req.user?.stationId) {
         res.status(403).json({
           success: false,
           error: 'Solo puedes registrar requintes en viajes de tu propia Estación Madre.',

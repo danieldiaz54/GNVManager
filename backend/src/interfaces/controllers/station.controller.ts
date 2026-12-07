@@ -2,7 +2,7 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import {
   AuthenticatedRequest,
-  isAdminRole,
+  isAdminOrSuperRole,
 } from '../../infrastructure/webserver/middlewares/auth.middleware';
 import { getParamId, handleControllerError, prisma } from './helpers';
 
@@ -34,7 +34,7 @@ const bankSchema = z.object({
 export const stationController = {
   async getStations(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
-      const admin = isAdminRole(req.user?.role);
+      const admin = isAdminOrSuperRole(req.user?.role);
       const where = !admin && req.user?.stationId ? { id: req.user.stationId } : {};
 
       const stations = await prisma.station.findMany({
@@ -60,7 +60,7 @@ export const stationController = {
         res.status(400).json({ success: false, error: 'ID inválido' });
         return;
       }
-      if (!isAdminRole(req.user?.role) && req.user?.stationId !== id) {
+      if (!isAdminOrSuperRole(req.user?.role) && req.user?.stationId !== id) {
         res.status(403).json({ success: false, error: 'Solo puedes consultar tu propia estación.' });
         return;
       }
@@ -305,7 +305,7 @@ export const stationController = {
         res.status(400).json({ success: false, error: 'ID de estación inválido' });
         return;
       }
-      if (!isAdminRole(req.user?.role) && req.user?.stationId !== stationId) {
+      if (!isAdminOrSuperRole(req.user?.role) && req.user?.stationId !== stationId) {
         res.status(403).json({ success: false, error: 'Solo puedes consultar cortes de tu estación.' });
         return;
       }

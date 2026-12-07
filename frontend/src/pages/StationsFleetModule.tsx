@@ -20,6 +20,7 @@ import { TrailerService, TrailerUnitDTO, TrailerUpsertInput } from '../core/api/
 import { GasProfileDTO, thermodynamicsService } from '../core/api/thermodynamic.service';
 import { StorageModuleDTO, StorageService } from '../core/api/storage.service';
 import { sanitizeDecimalInput } from '../core/utils/inputSanitizers';
+import { useAuth } from '../context/AuthContext';
 
 type ActiveTab = 'stations' | 'trailers';
 
@@ -28,6 +29,7 @@ interface StationsFleetModuleProps {
 }
 
 export default function StationsFleetModule({ mode }: StationsFleetModuleProps) {
+  const { canManageStationsAndFleet } = useAuth();
   const [activeTab, setActiveTab] = useState<ActiveTab>(mode ?? 'stations');
 
   useEffect(() => {
@@ -86,8 +88,8 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
       const [st, tr, gp, sm] = await Promise.all([
         StationService.getStations(),
         TrailerService.getTrailers(),
-        thermodynamicsService.getGasProfiles(),
-        StorageService.getModules(),
+        canManageStationsAndFleet ? thermodynamicsService.getGasProfiles() : Promise.resolve([]),
+        canManageStationsAndFleet ? StorageService.getModules() : Promise.resolve([]),
       ]);
       setStations(st);
       setTrailers(tr);
@@ -104,7 +106,7 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
 
   useEffect(() => {
     void loadAll();
-  }, []);
+  }, [canManageStationsAndFleet]);
 
   const openNewStation = () => {
     setEditingStationId(null);
@@ -405,18 +407,20 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
         </div>
       ) : activeTab === 'stations' ? (
         <div className="space-y-5">
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={openNewStation}
-              className="flex items-center justify-center gap-1.5 px-4 py-2 min-h-[40px] text-xs font-semibold bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] rounded-md cursor-pointer w-full sm:w-auto"
-            >
-              <Plus className="w-4 h-4" />
-              Nueva Estación
-            </button>
-          </div>
+          {canManageStationsAndFleet && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={openNewStation}
+                className="flex items-center justify-center gap-1.5 px-4 py-2 min-h-[40px] text-xs font-semibold bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] rounded-md cursor-pointer w-full sm:w-auto"
+              >
+                <Plus className="w-4 h-4" />
+                Nueva Estación
+              </button>
+            </div>
+          )}
 
-          {showStationForm && (
+          {canManageStationsAndFleet && showStationForm && (
             <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg p-5 space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-[var(--color-border)]">
                 <h2 className="text-sm font-semibold text-[var(--color-text-primary)]">
@@ -649,35 +653,37 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => openBankForm(st.id)}
-                      className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-accent)] hover:bg-[var(--color-surface-hover)] rounded cursor-pointer"
-                    >
-                      <Layers className="w-3.5 h-3.5" />
-                      Agregar Batería
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openEditStation(st)}
-                      className="p-1.5 rounded text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
-                      title="Editar Estación"
-                    >
-                      <Edit2 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void deleteStation(st.id, st.name)}
-                      className="p-1.5 rounded text-[var(--color-alert-red-text)] hover:bg-[var(--color-alert-red-bg)] cursor-pointer"
-                      title="Eliminar Estación"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                  {canManageStationsAndFleet && (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openBankForm(st.id)}
+                        className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-accent)] hover:bg-[var(--color-surface-hover)] rounded cursor-pointer"
+                      >
+                        <Layers className="w-3.5 h-3.5" />
+                        Agregar Batería
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEditStation(st)}
+                        className="p-1.5 rounded text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
+                        title="Editar Estación"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void deleteStation(st.id, st.name)}
+                        className="p-1.5 rounded text-[var(--color-alert-red-text)] hover:bg-[var(--color-alert-red-bg)] cursor-pointer"
+                        title="Eliminar Estación"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
 
-                {bankTargetStationId === st.id && (
+                {canManageStationsAndFleet && bankTargetStationId === st.id && (
                   <div className="p-4 bg-[var(--color-canvas)] border-b border-[var(--color-border)] grid grid-cols-1 sm:grid-cols-6 gap-3 items-end">
                     <div className="sm:col-span-2">
                       <label className="block text-[10px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
@@ -772,7 +778,9 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
                         <th className="py-2 px-4 text-right">Cilindros</th>
                         <th className="py-2 px-4 text-right">Litros c/u</th>
                         <th className="py-2 px-4 text-right">Volumen Total</th>
-                        <th className="py-2 px-4 text-center w-24">Acciones</th>
+                        {canManageStationsAndFleet && (
+                          <th className="py-2 px-4 text-center w-24">Acciones</th>
+                        )}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--color-border)] font-mono">
@@ -789,24 +797,26 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
                           <td className="py-2.5 px-4 text-right font-bold text-[var(--color-accent)] tabular-nums">
                             {b.totalCapacityLiters.toLocaleString()} L
                           </td>
-                          <td className="py-2.5 px-4 text-center">
-                            <div className="flex items-center justify-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => openBankForm(st.id, b)}
-                                className="p-1 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
-                              >
-                                <Edit2 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void deleteBank(st.id, b.id)}
-                                className="p-1 text-[var(--color-alert-red-text)] cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </td>
+                          {canManageStationsAndFleet && (
+                            <td className="py-2.5 px-4 text-center">
+                              <div className="flex items-center justify-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => openBankForm(st.id, b)}
+                                  className="p-1 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void deleteBank(st.id, b.id)}
+                                  className="p-1 text-[var(--color-alert-red-text)] cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          )}
                         </tr>
                       ))}
                     </tbody>
@@ -818,18 +828,20 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
         </div>
       ) : (
         <div className="space-y-5">
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={openNewTrailer}
-              className="flex items-center justify-center gap-1.5 px-4 py-2 min-h-[40px] text-xs font-semibold bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] rounded-md cursor-pointer w-full sm:w-auto"
-            >
-              <Plus className="w-4 h-4" />
-              Nuevo Tráiler UAT
-            </button>
-          </div>
+          {canManageStationsAndFleet && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={openNewTrailer}
+                className="flex items-center justify-center gap-1.5 px-4 py-2 min-h-[40px] text-xs font-semibold bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] rounded-md cursor-pointer w-full sm:w-auto"
+              >
+                <Plus className="w-4 h-4" />
+                Nuevo Tráiler UAT
+              </button>
+            </div>
+          )}
 
-          {showTrailerForm && (
+          {canManageStationsAndFleet && showTrailerForm && (
             <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg p-5 space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-[var(--color-border)]">
                 <h2 className="text-sm font-semibold text-[var(--color-text-primary)]">
@@ -973,7 +985,9 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
                     <th className="py-3 px-4 font-bold text-right">Litros / Tubo</th>
                     <th className="py-3 px-4 font-bold text-right">Volumen Total</th>
                     <th className="py-3 px-4 font-bold text-right">Llaves</th>
-                    <th className="py-3 px-4 font-bold text-center w-24">Acciones</th>
+                    {canManageStationsAndFleet && (
+                      <th className="py-3 px-4 font-bold text-center w-24">Acciones</th>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--color-border)] font-mono">
@@ -989,24 +1003,26 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
                         {tr.totalCapacityLiters.toLocaleString()} L
                       </td>
                       <td className="py-3 px-4 text-right tabular-nums">{tr.defaultValveGroups}</td>
-                      <td className="py-3 px-4 text-center">
-                        <div className="flex items-center justify-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => openEditTrailer(tr)}
-                            className="p-1.5 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void deleteTrailer(tr.id, tr.plate)}
-                            className="p-1.5 text-[var(--color-alert-red-text)] cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
+                      {canManageStationsAndFleet && (
+                        <td className="py-3 px-4 text-center">
+                          <div className="flex items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => openEditTrailer(tr)}
+                              className="p-1.5 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void deleteTrailer(tr.id, tr.plate)}
+                              className="p-1.5 text-[var(--color-alert-red-text)] cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

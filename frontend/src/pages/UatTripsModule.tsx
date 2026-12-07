@@ -717,58 +717,101 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <div className="border border-[var(--color-border)] rounded p-4 space-y-2 bg-[var(--color-canvas)]">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-primary)]">
-                    Cargues en Estación Madre
-                  </h4>
-                  {selectedTripDetail.loadingEvents.map((ev) => (
-                    <div
-                      key={ev.id}
-                      className="flex items-center justify-between text-xs py-1.5 border-b border-[var(--color-border)] last:border-b-0 font-mono"
-                    >
-                      <span>
-                        {ev.eventType === 'REQUINTE' ? 'Requinte' : 'Cargue Inicial'} ({ev.initialPressureBar}
-                        {' → '}
-                        {ev.finalPressureBar} bar · {ev.finalTempC} °C)
-                      </span>
-                      <span className="font-bold text-[var(--color-accent)] tabular-nums">
-                        {ev.calculatedVolumeSm3.toFixed(1)} m³
-                      </span>
-                    </div>
-                  ))}
+                <div className="border border-[var(--color-border)] rounded bg-[var(--color-canvas)] overflow-hidden">
+                  <div className="px-4 py-2.5 border-b border-[var(--color-border)]">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-primary)]">
+                      Cargues en Estación Madre
+                    </h4>
+                  </div>
+                  <div className="overflow-x-auto w-full">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-[var(--color-border)] text-[10px] font-mono uppercase tracking-wider text-[var(--color-text-secondary)]">
+                          <th className="py-2 px-3 font-bold">Evento</th>
+                          <th className="py-2 px-3 font-bold text-right">P. Inicial (bar)</th>
+                          <th className="py-2 px-3 font-bold text-right">P. Final (bar)</th>
+                          <th className="py-2 px-3 font-bold text-right">Temp. (°C)</th>
+                          <th className="py-2 px-3 font-bold text-right">Volumen (m³)</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--color-border)] font-mono">
+                        {selectedTripDetail.loadingEvents.map((ev) => (
+                          <tr key={ev.id}>
+                            <td className="py-2 px-3 font-sans font-medium text-[var(--color-text-primary)] whitespace-nowrap">
+                              {ev.eventType === 'REQUINTE' ? 'Requinte' : 'Cargue Inicial'}
+                            </td>
+                            <td className="py-2 px-3 text-right text-[var(--color-text-secondary)] tabular-nums">
+                              {ev.initialPressureBar}
+                            </td>
+                            <td className="py-2 px-3 text-right text-[var(--color-text-primary)] tabular-nums">
+                              {ev.finalPressureBar}
+                            </td>
+                            <td className="py-2 px-3 text-right text-[var(--color-text-secondary)] tabular-nums">
+                              {ev.finalTempC}
+                            </td>
+                            <td className="py-2 px-3 text-right font-bold text-[var(--color-accent)] tabular-nums">
+                              {ev.calculatedVolumeSm3.toFixed(1)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
 
-                <div className="border border-[var(--color-border)] rounded p-4 space-y-2 bg-[var(--color-canvas)]">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-primary)]">
-                    Paradas de Descargue en EDS
-                  </h4>
+                <div className="border border-[var(--color-border)] rounded bg-[var(--color-canvas)] overflow-hidden">
+                  <div className="px-4 py-2.5 border-b border-[var(--color-border)]">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-primary)]">
+                      Paradas de Descargue en EDS
+                    </h4>
+                  </div>
                   {selectedTripDetail.unloadingStops.length === 0 ? (
-                    <p className="text-xs text-[var(--color-text-secondary)]">Sin descargues aún.</p>
+                    <p className="p-4 text-xs text-[var(--color-text-secondary)]">Sin descargues aún.</p>
                   ) : (
-                    selectedTripDetail.unloadingStops.map((stop) => (
-                      <div
-                        key={stop.id}
-                        className="flex flex-wrap items-center justify-between gap-2 text-xs py-1.5 border-b border-[var(--color-border)] last:border-b-0"
-                      >
-                        <div>
-                          <span className="font-semibold text-[var(--color-text-primary)]">
-                            Parada {stop.stopOrder}: {stop.station?.name}
-                          </span>
-                          {stop.isFinalStop && (
-                            <span className="ml-2 text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--color-accent-subtle)] text-[var(--color-accent)] border border-[var(--color-accent-border)]">
-                              Último traslado
-                            </span>
-                          )}
-                          <div className="text-[11px] font-mono text-[var(--color-text-secondary)]">
-                            Temp. UAT: {stop.uatTempC} °C · Baterías: {stop.totalBankVolumeSm3.toFixed(1)} m³
-                            {stop.massMeterSm3 ? ` · Másico: ${stop.massMeterSm3.toFixed(1)} m³` : ''}
-                          </div>
-                        </div>
-                        <span className="font-mono font-bold text-[var(--color-accent)] tabular-nums">
-                          {stop.totalUatVolumeSm3.toFixed(1)} m³
-                        </span>
-                      </div>
-                    ))
+                    <div className="overflow-x-auto w-full">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className="border-b border-[var(--color-border)] text-[10px] font-mono uppercase tracking-wider text-[var(--color-text-secondary)]">
+                            <th className="py-2 px-3 font-bold">Parada</th>
+                            <th className="py-2 px-3 font-bold">Estación</th>
+                            <th className="py-2 px-3 font-bold text-right">Temp. (°C)</th>
+                            <th className="py-2 px-3 font-bold text-right">UAT (m³)</th>
+                            <th className="py-2 px-3 font-bold text-right">Baterías (m³)</th>
+                            <th className="py-2 px-3 font-bold text-center">Cierre</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[var(--color-border)] font-mono">
+                          {selectedTripDetail.unloadingStops.map((stop) => (
+                            <tr key={stop.id}>
+                              <td className="py-2 px-3 text-[var(--color-text-secondary)] tabular-nums">
+                                #{stop.stopOrder}
+                              </td>
+                              <td className="py-2 px-3 font-sans font-semibold text-[var(--color-text-primary)] whitespace-nowrap">
+                                {stop.station?.name || '—'}
+                              </td>
+                              <td className="py-2 px-3 text-right text-[var(--color-text-secondary)] tabular-nums">
+                                {stop.uatTempC}
+                              </td>
+                              <td className="py-2 px-3 text-right font-bold text-[var(--color-accent)] tabular-nums">
+                                {stop.totalUatVolumeSm3.toFixed(1)}
+                              </td>
+                              <td className="py-2 px-3 text-right text-[var(--color-text-primary)] tabular-nums">
+                                {stop.totalBankVolumeSm3.toFixed(1)}
+                              </td>
+                              <td className="py-2 px-3 text-center font-sans">
+                                {stop.isFinalStop ? (
+                                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--color-accent-subtle)] text-[var(--color-accent)] border border-[var(--color-accent-border)]">
+                                    Último
+                                  </span>
+                                ) : (
+                                  '—'
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   )}
                 </div>
               </div>

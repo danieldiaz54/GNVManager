@@ -55,6 +55,9 @@
   - Desplegar los equipos específicos solo bajo demanda cuando el operador pulse una categoría.
 - **Listas de Existencias Directas**:
   - En módulos de catálogo con pocos elementos (ej. Fuentes de Gas): No agregar acordeones ni categorías innecesarias. Mostrar directamente la tabla de existencias con búsqueda limpia.
+- **Atomicidad Tabular (Estrictamente 1 Dato por Columna)**:
+  - Toda celda de tabla DEBE contener **un único dato atómico** (nunca combinar fecha y hora, cantidad y capacidad, nombre y tipo, ni concatenar listas de módulos con separadores `·` o paréntesis).
+  - Si un registro tiene desgloses hijo (ej. lecturas por módulo en un corte de aforo o eventos/paradas de un viaje), **nunca** se aplastan en una columna de texto: se muestran en una **fila expandible** o **panel de detalle** mediante una sub-tabla estructurada con 1 dato por columna.
 - **Pantalla de Inicio / Dashboard Libre de Slop**:
   - Mantener solo accesos directos de valor operacional alto. Cero tarjetas de métricas estáticas "decorativas".
 

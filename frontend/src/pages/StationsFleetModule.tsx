@@ -735,7 +735,7 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
                     <thead>
                       <tr className="border-b border-[var(--color-border)] text-[10px] font-mono uppercase text-[var(--color-text-secondary)] bg-[var(--color-surface)]">
                         <th className="py-2 px-4 w-16">Orden</th>
-                        <th className="py-2 px-4">Módulo / Batería</th>
+                        <th className="py-2 px-4">Módulo</th>
                         <th className="py-2 px-4 text-right">Cilindros</th>
                         <th className="py-2 px-4 text-right">Litros c/u</th>
                         <th className="py-2 px-4 text-right">Volumen Total</th>

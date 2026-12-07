@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { Fragment, useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Gauge,
   Check,
@@ -6,6 +6,8 @@ import {
   Clock,
   Flame,
   RotateCcw,
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
 import {
   StationDTO,
@@ -31,6 +33,7 @@ export default function AforoCalculatorModule() {
 
   const [result, setResult] = useState<AforoInstantResult | null>(null);
   const [snapshots, setSnapshots] = useState<StationInventorySnapshotDTO[]>([]);
+  const [expandedSnapshotId, setExpandedSnapshotId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [calculating, setCalculating] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -332,7 +335,8 @@ export default function AforoCalculatorModule() {
                   <tr className="bg-[var(--color-canvas)] border-b border-[var(--color-border)] text-[10px] font-mono uppercase tracking-wider text-[var(--color-text-secondary)]">
                     <th className="py-2.5 px-4 font-bold w-14">Orden</th>
                     <th className="py-2.5 px-4 font-bold">Módulo</th>
-                    <th className="py-2.5 px-4 font-bold text-right">Configuración Física</th>
+                    <th className="py-2.5 px-4 font-bold text-right">Cilindros</th>
+                    <th className="py-2.5 px-4 font-bold text-right">Capacidad (L)</th>
                     <th className="py-2.5 px-4 font-bold w-44">Presión</th>
                     <th className="py-2.5 px-4 font-bold text-right">Volumen (m³)</th>
                     <th className="py-2.5 px-4 font-bold text-right">Masa (kg)</th>
@@ -350,7 +354,10 @@ export default function AforoCalculatorModule() {
                           {bank.label}
                         </td>
                         <td className="py-3 px-4 text-right font-mono text-[var(--color-text-secondary)] tabular-nums">
-                          {bank.cylinderCount} cil · {bank.totalCapacityLiters.toLocaleString()} L
+                          {bank.cylinderCount}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono text-[var(--color-text-secondary)] tabular-nums">
+                          {bank.totalCapacityLiters.toLocaleString()}
                         </td>
                         <td className="py-2 px-4">
                           <div className="flex items-center h-9 px-3 border border-[var(--color-border)] bg-[var(--color-canvas)] rounded focus-within:border-[var(--color-accent)] focus-within:ring-1 focus-within:ring-[var(--color-accent)]">
@@ -454,41 +461,114 @@ export default function AforoCalculatorModule() {
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-[var(--color-canvas)] border-b border-[var(--color-border)] text-[10px] font-mono uppercase tracking-wider text-[var(--color-text-secondary)]">
-                    <th className="py-2.5 px-4 font-bold">Fecha y Hora</th>
+                    <th className="py-2.5 px-4 font-bold">Fecha</th>
+                    <th className="py-2.5 px-4 font-bold">Hora</th>
                     <th className="py-2.5 px-4 font-bold">Tipo</th>
                     <th className="py-2.5 px-4 font-bold text-right">Temp. (°C)</th>
-                    <th className="py-2.5 px-4 font-bold">Desglose por Módulo</th>
+                    <th className="py-2.5 px-4 font-bold text-right">Módulos</th>
                     <th className="py-2.5 px-4 font-bold text-right">Total (m³)</th>
                     <th className="py-2.5 px-4 font-bold text-right">Total (kg)</th>
+                    <th className="py-2.5 px-4 font-bold text-center w-20">Detalle</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--color-border)] font-mono">
-                  {snapshots.map((snap) => (
-                    <tr key={snap.id} className="hover:bg-[var(--color-surface-hover)]">
-                      <td className="py-2.5 px-4 text-[var(--color-text-primary)] whitespace-nowrap">
-                        {new Date(snap.recordedAt).toLocaleString()}
-                      </td>
-                      <td className="py-2.5 px-4 font-sans">
-                        <span className="px-2 py-0.5 text-[11px] font-semibold rounded bg-[var(--color-accent-subtle)] text-[var(--color-accent)] border border-[var(--color-accent-border)]">
-                          {snap.snapshotType === 'MIDNIGHT_CUTOFF' ? 'Corte 12:00 a.m.' : 'Verificación'}
-                        </span>
-                      </td>
-                      <td className="py-2.5 px-4 text-right text-[var(--color-text-secondary)] tabular-nums">
-                        {snap.temperatureC.toFixed(1)}
-                      </td>
-                      <td className="py-2.5 px-4 font-sans text-[var(--color-text-secondary)]">
-                        {snap.bankReadings
-                          .map((r) => `${r.bankLabel}: ${r.pressureBar} bar (${r.volumeSm3.toFixed(0)} m³)`)
-                          .join(' · ')}
-                      </td>
-                      <td className="py-2.5 px-4 text-right font-bold text-[var(--color-accent)] tabular-nums">
-                        {snap.totalVolumeSm3.toFixed(2)}
-                      </td>
-                      <td className="py-2.5 px-4 text-right text-[var(--color-text-primary)] tabular-nums">
-                        {snap.totalMassKg.toFixed(2)}
-                      </td>
-                    </tr>
-                  ))}
+                  {snapshots.map((snap) => {
+                    const recorded = new Date(snap.recordedAt);
+                    const isExpanded = expandedSnapshotId === snap.id;
+                    return (
+                      <Fragment key={snap.id}>
+                        <tr
+                          onClick={() => setExpandedSnapshotId(isExpanded ? null : snap.id)}
+                          className="hover:bg-[var(--color-surface-hover)] cursor-pointer"
+                        >
+                          <td className="py-2.5 px-4 text-[var(--color-text-primary)] whitespace-nowrap tabular-nums">
+                            {recorded.toLocaleDateString()}
+                          </td>
+                          <td className="py-2.5 px-4 text-[var(--color-text-secondary)] whitespace-nowrap tabular-nums">
+                            {recorded.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </td>
+                          <td className="py-2.5 px-4 font-sans whitespace-nowrap">
+                            <span className="px-2 py-0.5 text-[11px] font-semibold rounded bg-[var(--color-accent-subtle)] text-[var(--color-accent)] border border-[var(--color-accent-border)]">
+                              {snap.snapshotType === 'MIDNIGHT_CUTOFF' ? 'Corte 12:00 a.m.' : 'Verificación'}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-4 text-right text-[var(--color-text-secondary)] tabular-nums">
+                            {snap.temperatureC.toFixed(1)}
+                          </td>
+                          <td className="py-2.5 px-4 text-right text-[var(--color-text-secondary)] tabular-nums">
+                            {snap.bankReadings.length}
+                          </td>
+                          <td className="py-2.5 px-4 text-right font-bold text-[var(--color-accent)] tabular-nums">
+                            {snap.totalVolumeSm3.toFixed(2)}
+                          </td>
+                          <td className="py-2.5 px-4 text-right text-[var(--color-text-primary)] tabular-nums">
+                            {snap.totalMassKg.toFixed(2)}
+                          </td>
+                          <td className="py-2.5 px-4 text-center">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setExpandedSnapshotId(isExpanded ? null : snap.id);
+                              }}
+                              className="p-1 rounded border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-accent)] cursor-pointer"
+                              aria-label={isExpanded ? 'Ocultar detalle' : 'Ver detalle'}
+                            >
+                              {isExpanded ? (
+                                <ChevronDown className="w-3.5 h-3.5" />
+                              ) : (
+                                <ChevronRight className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          </td>
+                        </tr>
+                        {isExpanded && (
+                          <tr className="bg-[var(--color-canvas)]">
+                            <td colSpan={8} className="p-4">
+                              <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-md overflow-hidden">
+                                <div className="overflow-x-auto w-full">
+                                  <table className="w-full text-left border-collapse text-xs">
+                                    <thead>
+                                      <tr className="bg-[var(--color-canvas)] border-b border-[var(--color-border)] text-[10px] font-mono uppercase tracking-wider text-[var(--color-text-secondary)]">
+                                        <th className="py-2 px-4 font-bold">Módulo</th>
+                                        <th className="py-2 px-4 font-bold text-right">Presión (bar)</th>
+                                        <th className="py-2 px-4 font-bold text-right">Volumen (m³)</th>
+                                        <th className="py-2 px-4 font-bold text-right">Masa (kg)</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-[var(--color-border)] font-mono">
+                                      {snap.bankReadings.map((r) => (
+                                        <tr key={r.id}>
+                                          <td className="py-2 px-4 font-sans font-medium text-[var(--color-text-primary)]">
+                                            {r.bankLabel}
+                                          </td>
+                                          <td className="py-2 px-4 text-right text-[var(--color-text-secondary)] tabular-nums">
+                                            {r.pressureBar.toFixed(1)}
+                                          </td>
+                                          <td className="py-2 px-4 text-right font-semibold text-[var(--color-accent)] tabular-nums">
+                                            {r.volumeSm3.toFixed(2)}
+                                          </td>
+                                          <td className="py-2 px-4 text-right text-[var(--color-text-primary)] tabular-nums">
+                                            {r.massKg.toFixed(2)}
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                                {snap.notes && (
+                                  <div className="px-4 py-2 border-t border-[var(--color-border)] font-sans text-xs text-[var(--color-text-secondary)]">
+                                    <span className="font-semibold text-[var(--color-text-primary)]">Observaciones:</span>{' '}
+                                    {snap.notes}
+                                  </div>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

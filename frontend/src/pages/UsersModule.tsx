@@ -331,10 +331,10 @@ export default function UsersModule() {
                       </td>
                       <td className="py-3 px-4 text-[var(--color-text-primary)]">
                         {isAdm
-                          ? 'Todas las estaciones'
+                          ? 'Todas'
                           : u.station
-                          ? `${u.station.name} (${u.station.stationType})`
-                          : 'Sin asignar'}
+                          ? u.station.name
+                          : '—'}
                       </td>
                       <td className="py-3 px-4 text-center">
                         <span

@@ -2,7 +2,6 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Truck,
-  Plus,
   Check,
   X,
   AlertCircle,
@@ -215,27 +214,6 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
     } catch {
       setError('No se pudo cargar el balance consolidado del viaje');
     }
-  };
-
-  const handleGoRequinte = (tripId: string) => {
-    setLoadingMode('requinte');
-    setTargetTripForRequinteId(tripId);
-    setSuccessMsg(null);
-    setError(null);
-    navigate('/app/viajes/cargue');
-  };
-
-  const handleGoUnloading = (tripId: string) => {
-    setUnloadTripId(tripId);
-    if (!isAdmin && stations.length === 1 && stations[0]) {
-      setUnloadStationId(stations[0].id);
-      initUnloadingForTripAndStation(tripId, stations[0].id);
-    } else {
-      initUnloadingForTripAndStation(tripId, unloadStationId);
-    }
-    setSuccessMsg(null);
-    setError(null);
-    navigate('/app/viajes/descargue');
   };
 
   const handleSaveLoading = async () => {
@@ -462,7 +440,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
       ? 'Cargue'
       : activeTab === 'unloading'
       ? 'Descargue'
-      : 'Viajes';
+      : 'Historial';
 
   const HeaderIcon =
     activeTab === 'loading' ? Flame : activeTab === 'unloading' ? Droplets : Truck;
@@ -516,20 +494,6 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                 </button>
               ))}
             </div>
-
-            {canLoad && (
-              <button
-                type="button"
-                onClick={() => {
-                  setLoadingMode('new');
-                  navigate('/app/viajes/cargue');
-                }}
-                className="flex items-center justify-center gap-1.5 px-4 py-2 min-h-[40px] text-xs font-semibold bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] rounded-md cursor-pointer w-full sm:w-auto"
-              >
-                <Plus className="w-4 h-4" />
-                Registrar Nuevo Viaje
-              </button>
-            )}
           </div>
 
           {loading ? (
@@ -594,28 +558,6 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                         <td className="py-3 px-4 text-center whitespace-nowrap">{renderStatusBadge(trip.status)}</td>
                         <td className="py-3 px-4 text-right whitespace-nowrap">
                           <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                            {trip.status !== 'CERRADO' && (
-                              <>
-                                {canLoad && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleGoRequinte(trip.id)}
-                                    className="px-2.5 py-1 text-[11px] font-semibold border border-[var(--color-border)] bg-[var(--color-canvas)] text-[var(--color-text-primary)] hover:border-[var(--color-accent)] rounded cursor-pointer"
-                                  >
-                                    + Requinte
-                                  </button>
-                                )}
-                                {canUnload && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleGoUnloading(trip.id)}
-                                    className="px-2.5 py-1 text-[11px] font-semibold bg-[var(--color-accent)] text-white rounded cursor-pointer"
-                                  >
-                                    + Descargue
-                                  </button>
-                                )}
-                              </>
-                            )}
                             <button
                               type="button"
                               onClick={() => void handleOpenBalance(trip.id)}

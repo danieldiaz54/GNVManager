@@ -35,13 +35,13 @@ export default function SaaSLayout() {
   const canUnload = isAdmin || user?.stationType !== 'MADRE';
 
   const viajesMenuItems = [
-    { path: '/app/viajes', label: 'Viajes', icon: Truck, exact: true },
     ...(canLoad
       ? [{ path: '/app/viajes/cargue', label: 'Cargue', icon: Flame, exact: false }]
       : []),
     ...(canUnload
       ? [{ path: '/app/viajes/descargue', label: 'Descargue', icon: Droplets, exact: false }]
       : []),
+    { path: '/app/viajes', label: 'Historial', icon: Truck, exact: true },
   ];
 
   const primaryMenuItems = [

@@ -1,15 +1,15 @@
 import { Router } from 'express';
 import { gasProfileController } from '../../../interfaces/controllers/gas-profile.controller';
-import { requireAuth, requireAdmin } from '../middlewares/auth.middleware';
+import { requireAuth, requireSuperAdmin } from '../middlewares/auth.middleware';
 
 const router = Router();
 
-router.use(requireAuth);
+router.use(requireAuth, requireSuperAdmin);
 
 router.get('/', gasProfileController.getProfiles);
 router.get('/:id', gasProfileController.getProfileById);
-router.post('/', requireAdmin, gasProfileController.createProfile);
-router.put('/:id', requireAdmin, gasProfileController.updateProfile);
-router.delete('/:id', requireAdmin, gasProfileController.deleteProfile);
+router.post('/', gasProfileController.createProfile);
+router.put('/:id', gasProfileController.updateProfile);
+router.delete('/:id', gasProfileController.deleteProfile);
 
 export { router as gasProfileRoutes };

@@ -20,8 +20,11 @@ if (fs.existsSync(specificEnvPath)) {
 
 import express, { Request, Response, NextFunction } from 'express';
 import helmet from 'helmet';
+import compression from 'compression';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
+import { getJwtSecret } from '../../application/services/SessionService';
 import authRoutes from './routes/auth.routes';
 import thermodynamicRoutes from './routes/thermodynamic.routes';
 import reconciliationRoutes from './routes/reconciliation.routes';
@@ -32,13 +35,18 @@ import { trailerRoutes } from './routes/trailer.routes';
 import { tripRoutes } from './routes/trip.routes';
 import { userRoutes } from './routes/user.routes';
 
+// Fail-fast si falta JWT_SECRET en runtime real
+getJwtSecret();
+
 const app = express();
 
-// 1. Hardening de Cabeceras HTTP (Helmet)
+// 1. Hardening de Cabeceras HTTP (Helmet) y Compresión Gzip
 app.use(helmet());
+app.use(compression());
 
-// 2. Parseo de JSON seguro (Rechaza payloads inmensos)
+// 2. Parseo de JSON y Cookies HttpOnly
 app.use(express.json({ limit: '50kb' }));
+app.use(cookieParser());
 
 // 3. Control de Acceso (CORS) - Admite múltiples orígenes o comodines Vercel
 const rawOrigins = process.env.CORS_ORIGINS || 'http://localhost:5173';
@@ -60,11 +68,12 @@ const corsOptions: cors.CorsOptions = {
 };
 app.use(cors(corsOptions));
 
-// 4. Rate Limiting (Seguridad en Login y Alto Rendimiento para Cálculos Internos)
+// 4. Rate Limiting (Protección contra fuerza bruta en Login: 10 fallos / 15 min)
 const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutos
-  max: 50, // 50 intentos en login
-  message: { success: false, error: 'Demasiados intentos de acceso, intente de nuevo en 15 minutos.' },
+  windowMs: 15 * 60 * 1000,
+  max: process.env.VITEST ? 1000 : 10,
+  skipSuccessfulRequests: true,
+  message: { success: false, error: 'Demasiados intentos fallidos de acceso, intenta de nuevo en 15 minutos.' },
   standardHeaders: true,
   legacyHeaders: false,
 });

@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { API_BASE_URL } from './config';
+import { cachedFetch, invalidateApiCache } from './cache';
 
 export interface TrailerUnitDTO {
   id: string;
@@ -28,13 +29,23 @@ export interface TrailerUpsertInput {
 }
 
 export const TrailerService = {
-  async getTrailers(): Promise<TrailerUnitDTO[]> {
-    const res = await axios.get<{ success: boolean; data: TrailerUnitDTO[] }>(`${API_BASE_URL}/trailers`);
-    return res.data.data;
+  async getTrailers(forceRefresh = false): Promise<TrailerUnitDTO[]> {
+    return cachedFetch(
+      'trailers:list',
+      async () => {
+        const res = await axios.get<{ success: boolean; data: TrailerUnitDTO[] }>(
+          `${API_BASE_URL}/trailers`
+        );
+        return res.data.data;
+      },
+      60_000,
+      forceRefresh
+    );
   },
 
   async createTrailer(data: TrailerUpsertInput): Promise<TrailerUnitDTO> {
     const res = await axios.post<{ success: boolean; data: TrailerUnitDTO }>(`${API_BASE_URL}/trailers`, data);
+    invalidateApiCache('trailers');
     return res.data.data;
   },
 
@@ -43,10 +54,12 @@ export const TrailerService = {
       `${API_BASE_URL}/trailers/${id}`,
       data
     );
+    invalidateApiCache('trailers');
     return res.data.data;
   },
 
   async deleteTrailer(id: string): Promise<void> {
     await axios.delete(`${API_BASE_URL}/trailers/${id}`);
+    invalidateApiCache('trailers');
   },
 };

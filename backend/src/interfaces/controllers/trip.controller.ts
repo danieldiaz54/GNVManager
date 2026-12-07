@@ -2,7 +2,9 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import {
   AuthenticatedRequest,
+  isAdminOrSuperRole,
   isAdminRole,
+  isSuperAdminRole,
 } from '../../infrastructure/webserver/middlewares/auth.middleware';
 import { CalculateThermodynamicTransferUseCase } from '../../application/use-cases/CalculateThermodynamicTransfer';
 import { CylinderTransferInput, STANDARD_PRESSURE_BAR } from '../../domain/entities/Thermodynamics';
@@ -99,11 +101,17 @@ async function computeUnloadingCalculations(
   payload: z.infer<typeof unloadingStopSchema>,
   req: AuthenticatedRequest
 ) {
-  const admin = isAdminRole(req.user?.role);
-  if (!admin) {
+  if (isAdminRole(req.user?.role)) {
+    throw Object.assign(
+      new Error('Los administradores operan en modo solo consulta y no pueden registrar descargues.'),
+      { statusCode: 403 }
+    );
+  }
+  const superAdmin = isSuperAdminRole(req.user?.role);
+  if (!superAdmin) {
     if (!req.user?.stationId || req.user.stationType === 'MADRE') {
       throw Object.assign(
-        new Error('Solo administradores o usuarios de estación receptora pueden registrar descargues.'),
+        new Error('Solo operadores de estación receptora pueden registrar descargues.'),
         { statusCode: 403 }
       );
     }
@@ -204,10 +212,11 @@ async function computeUnloadingCalculations(
 export const tripController = {
   async getTrips(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
-      const { status, trailerId, originStationId } = req.query;
-      const admin = isAdminRole(req.user?.role);
+      const { status, trailerId, originStationId, forUnloading } = req.query;
+      const canViewAll = isAdminOrSuperRole(req.user?.role);
       const userStationId = req.user?.stationId ?? null;
       const userStationType = req.user?.stationType ?? null;
+      const isUnloadingMode = forUnloading === 'true';
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const where: Record<string, any> = {};
@@ -217,35 +226,77 @@ export const tripController = {
         where.originStationId = originStationId;
       }
 
-      if (!admin) {
+      if (!canViewAll) {
         if (!userStationId) {
           res.status(200).json({ success: true, data: [] });
           return;
         }
         if (userStationType === 'MADRE') {
           where.originStationId = userStationId;
+        } else if (isUnloadingMode) {
+          // Selector de Descargue: viajes activos disponibles para recibir parada en EDS Hija
+          where.status = { in: ['ABIERTO', 'DESPACHADO'] };
         } else {
-          // Usuario de Estación Hija: ve viajes ABIERTOS (para poder descargar) o viajes donde su estación participó
-          where.OR = [
-            { status: 'ABIERTO' },
-            { unloadingStops: { some: { stationId: userStationId } } },
-          ];
+          // Historial de Estación Hija: únicamente viajes en los que su estación participó
+          where.unloadingStops = { some: { stationId: userStationId } };
         }
       }
+
+      const rawLimit = Number(req.query.limit);
+      const take =
+        Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.floor(rawLimit), 300) : 100;
 
       const trips = await prisma.uatTrip.findMany({
         where,
         orderBy: { startedAt: 'desc' },
+        take,
         include: {
-          originStation: true,
-          trailer: true,
-          loadingEvents: { orderBy: { eventDate: 'asc' } },
+          originStation: {
+            select: {
+              id: true,
+              name: true,
+              city: true,
+              stationType: true,
+              tolerancePercent: true,
+            },
+          },
+          trailer: {
+            select: {
+              id: true,
+              plate: true,
+              code: true,
+              cylinderCount: true,
+              cylinderCapacityLiters: true,
+              totalCapacityLiters: true,
+            },
+          },
+          loadingEvents: {
+            orderBy: { eventDate: 'asc' },
+            select: {
+              id: true,
+              eventType: true,
+              eventDate: true,
+              initialPressureBar: true,
+              finalPressureBar: true,
+              initialTempC: true,
+              finalTempC: true,
+              calculatedVolumeSm3: true,
+              calculatedMassKg: true,
+            },
+          },
           unloadingStops: {
             orderBy: { stopOrder: 'asc' },
-            include: {
-              station: true,
-              cylinderReadings: { orderBy: { cylinderNumber: 'asc' } },
-              bankReadings: true,
+            select: {
+              id: true,
+              stopOrder: true,
+              stationId: true,
+              isFinalStop: true,
+              uatTempC: true,
+              totalUatVolumeSm3: true,
+              totalBankVolumeSm3: true,
+              station: {
+                select: { id: true, name: true, city: true },
+              },
             },
           },
         },
@@ -287,11 +338,12 @@ export const tripController = {
         return;
       }
 
-      if (!isAdminRole(req.user?.role)) {
+      if (!isAdminOrSuperRole(req.user?.role)) {
         const userStationId = req.user?.stationId;
         const allowed =
           trip.originStationId === userStationId ||
           trip.status === 'ABIERTO' ||
+          trip.status === 'DESPACHADO' ||
           trip.unloadingStops.some((s) => s.stationId === userStationId);
         if (!allowed) {
           res.status(403).json({ success: false, error: 'No tienes acceso a este viaje.' });
@@ -332,14 +384,22 @@ export const tripController = {
 
   async createTrip(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
-      const parsed = createTripSchema.parse(req.body);
-      const admin = isAdminRole(req.user?.role);
+      if (isAdminRole(req.user?.role)) {
+        res.status(403).json({
+          success: false,
+          error: 'Los administradores operan en modo solo consulta y no pueden crear viajes.',
+        });
+        return;
+      }
 
-      if (!admin) {
+      const parsed = createTripSchema.parse(req.body);
+      const superAdmin = isSuperAdminRole(req.user?.role);
+
+      if (!superAdmin) {
         if (!req.user?.stationId || req.user.stationType !== 'MADRE') {
           res.status(403).json({
             success: false,
-            error: 'Solo administradores o usuarios de Estación Madre pueden crear viajes.',
+            error: 'Solo operadores de Estación Madre pueden crear viajes.',
           });
           return;
         }
@@ -476,11 +536,19 @@ export const tripController = {
         return;
       }
 
-      const admin = isAdminRole(req.user?.role);
-      if (!admin && req.user?.stationType !== 'MADRE') {
+      if (isAdminRole(req.user?.role)) {
         res.status(403).json({
           success: false,
-          error: 'Solo administradores o usuarios de Estación Madre pueden registrar cargues o requintes.',
+          error: 'Los administradores operan en modo solo consulta y no pueden registrar requintes.',
+        });
+        return;
+      }
+
+      const superAdmin = isSuperAdminRole(req.user?.role);
+      if (!superAdmin && req.user?.stationType !== 'MADRE') {
+        res.status(403).json({
+          success: false,
+          error: 'Solo operadores de Estación Madre pueden registrar cargues o requintes.',
         });
         return;
       }
@@ -502,7 +570,7 @@ export const tripController = {
         });
         return;
       }
-      if (!admin && trip.originStationId !== req.user?.stationId) {
+      if (!superAdmin && trip.originStationId !== req.user?.stationId) {
         res.status(403).json({
           success: false,
           error: 'Solo puedes registrar requintes en viajes de tu propia Estación Madre.',

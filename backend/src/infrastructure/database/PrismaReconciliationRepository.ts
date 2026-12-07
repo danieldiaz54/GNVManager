@@ -1,7 +1,5 @@
-import { PrismaClient } from '@prisma/client';
+import { prisma } from './prismaClient';
 import type { IReconciliationRepository, ReconciliationRecordEntity, SaveRackDTO } from '../../domain/repositories/IReconciliationRepository';
-
-const prisma = new PrismaClient();
 
 export class PrismaReconciliationRepository implements IReconciliationRepository {
   

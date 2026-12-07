@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { API_BASE_URL } from './config';
+import { cachedFetch, invalidateApiCache } from './cache';
 
 export interface StorageModuleDTO {
   id: string;
@@ -57,22 +58,32 @@ export interface CreateStorageModuleDTO {
 }
 
 export const StorageService = {
-  async getModules(): Promise<StorageModuleDTO[]> {
-    const response = await axios.get<StorageModuleDTO[]>(`${API_BASE_URL}/storage-modules`);
-    return response.data;
+  async getModules(forceRefresh = false): Promise<StorageModuleDTO[]> {
+    return cachedFetch(
+      'storage-modules:list',
+      async () => {
+        const response = await axios.get<StorageModuleDTO[]>(`${API_BASE_URL}/storage-modules`);
+        return response.data;
+      },
+      60_000,
+      forceRefresh
+    );
   },
 
   async createModule(data: CreateStorageModuleDTO): Promise<StorageModuleDTO> {
     const response = await axios.post<StorageModuleDTO>(`${API_BASE_URL}/storage-modules`, data);
+    invalidateApiCache('storage-modules');
     return response.data;
   },
 
   async updateModule(id: string, data: Partial<CreateStorageModuleDTO>): Promise<StorageModuleDTO> {
     const response = await axios.put<StorageModuleDTO>(`${API_BASE_URL}/storage-modules/${id}`, data);
+    invalidateApiCache('storage-modules');
     return response.data;
   },
 
   async deleteModule(id: string): Promise<void> {
     await axios.delete(`${API_BASE_URL}/storage-modules/${id}`);
+    invalidateApiCache('storage-modules');
   }
 };

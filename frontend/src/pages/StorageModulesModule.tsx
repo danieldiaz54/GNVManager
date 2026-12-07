@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { StorageService, StorageModuleDTO, CreateStorageModuleDTO } from '../core/api/storage.service';
 import { sanitizeDecimalInput, sanitizeIntegerInput } from '../core/utils/inputSanitizers';
 import StorageDetailModal from '../components/StorageDetailModal';
+import { LoadingState } from '../components/LoadingState';
 import { 
   Plus, 
   Search, 
@@ -611,9 +612,7 @@ export default function StorageModulesModule() {
       {/* 4. Tablas Esenciales y Limpias (Clic en fila abre Ficha Técnica Completa) */}
       <div className="space-y-4">
         {loading ? (
-          <div className="py-16 text-center text-[var(--color-text-secondary)] text-xs font-mono border border-[var(--color-border)] rounded-lg bg-[var(--color-surface)]">
-            Cargando almacenamientos...
-          </div>
+          <LoadingState variant="panel" label="Cargando almacenamientos..." />
         ) : (
           <>
             {/* VISTA A: CASCADAS ESTACIONARIAS */}

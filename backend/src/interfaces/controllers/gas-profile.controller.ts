@@ -1,8 +1,6 @@
 import type { Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
-
-const prisma = new PrismaClient();
+import { invalidateGasProfileCache, prisma } from './helpers';
 
 const gasProfileSchema = z.object({
   name: z.string().min(1),
@@ -78,6 +76,7 @@ export const gasProfileController = {
       }
 
       const newProfile = await prisma.gasProfile.create({ data });
+      invalidateGasProfileCache(newProfile.id);
       res.status(201).json(newProfile);
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -108,6 +107,7 @@ export const gasProfileController = {
         where: { id },
         data
       });
+      invalidateGasProfileCache(id);
       res.status(200).json(updated);
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -133,6 +133,7 @@ export const gasProfileController = {
       }
 
       await prisma.gasProfile.delete({ where: { id } });
+      invalidateGasProfileCache(id);
       res.status(204).send();
     } catch (error) {
       console.error(error);

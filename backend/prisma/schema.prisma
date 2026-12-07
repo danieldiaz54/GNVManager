@@ -65,20 +65,51 @@ model ReconciliationEvent {
   @@map("reconciliation_events")
 }
 
-// Modelo de Usuarios (Autenticación y RBAC por Estación)
+// Modelo de Usuarios (Autenticación, SSO-ready y RBAC de 3 Niveles)
 model User {
-  id           String   @id @default(uuid())
-  username     String   @unique
-  fullName     String?  @map("full_name")
-  passwordHash String   @map("password_hash")
-  role         String   @default("STATION_USER") // "ADMIN" | "STATION_USER" (compatible con "admin")
-  stationId    String?  @map("station_id")
-  active       Boolean  @default(true)
-  createdAt    DateTime @default(now()) @map("created_at")
+  id                String    @id @default(uuid())
+  username          String    @unique
+  fullName          String?   @map("full_name")
+  passwordHash      String    @map("password_hash")
+  role              String    @default("OPERATOR") // "SUPER_ADMIN" | "ADMIN" | "OPERATOR"
+  stationId         String?   @map("station_id")
+  authProvider      String    @default("LOCAL") @map("auth_provider") // "LOCAL" | "MICROSOFT_SSO" | "GOOGLE_SSO"
+  externalId        String?   @map("external_id")
+  active            Boolean   @default(true)
+  lastLoginAt       DateTime? @map("last_login_at")
+  passwordUpdatedAt DateTime? @map("password_updated_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
 
-  station Station? @relation(fields: [stationId], references: [id], onDelete: SetNull)
+  station  Station?      @relation(fields: [stationId], references: [id], onDelete: SetNull)
+  sessions UserSession[]
 
+  @@index([role])
+  @@index([stationId])
   @@map("users")
+}
+
+// Sesiones activas e historial de actividad (Refresh Token Rotation + Idle/Absolute Timeout)
+model UserSession {
+  id                String    @id @default(uuid())
+  userId            String    @map("user_id")
+  refreshTokenHash  String    @unique @map("refresh_token_hash")
+  previousTokenHash String?   @map("previous_token_hash")
+  deviceLabel       String?   @map("device_label")
+  userAgent         String?   @map("user_agent")
+  ipAddress         String?   @map("ip_address")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  lastActivityAt    DateTime  @default(now()) @map("last_activity_at")
+  expiresAt         DateTime  @map("expires_at")
+  revokedAt         DateTime? @map("revoked_at")
+  revokeReason      String?   @map("revoke_reason") // "LOGOUT" | "IDLE_TIMEOUT" | "ABSOLUTE_TIMEOUT" | "ADMIN_REVOKED" | "PASSWORD_CHANGED" | "USER_DISABLED" | "TOKEN_REUSE"
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, lastActivityAt])
+  @@index([expiresAt])
+  @@index([previousTokenHash])
+  @@map("user_sessions")
 }
 
 // Perfil de Gas Completo (Cromatografía)
@@ -203,6 +234,7 @@ model StationStorageBank {
 
   station Station @relation(fields: [stationId], references: [id], onDelete: Cascade)
 
+  @@index([stationId])
   @@map("station_storage_banks")
 }
 
@@ -250,6 +282,9 @@ model UatTrip {
   loadingEvents  UatLoadingEvent[]
   unloadingStops UatUnloadingStop[]
 
+  @@index([startedAt])
+  @@index([status])
+  @@index([originStationId])
   @@map("uat_trips")
 }
 
@@ -276,6 +311,7 @@ model UatLoadingEvent {
 
   trip UatTrip @relation(fields: [tripId], references: [id], onDelete: Cascade)
 
+  @@index([tripId])
   @@map("uat_loading_events")
 }
 
@@ -305,6 +341,8 @@ model UatUnloadingStop {
   cylinderReadings UatStopCylinderReading[]
   bankReadings     UatStopBankReading[]
 
+  @@index([tripId])
+  @@index([stationId])
   @@map("uat_unloading_stops")
 }
 
@@ -319,6 +357,7 @@ model UatStopCylinderReading {
 
   stop UatUnloadingStop @relation(fields: [stopId], references: [id], onDelete: Cascade)
 
+  @@index([stopId])
   @@map("uat_stop_cylinder_readings")
 }
 
@@ -334,6 +373,7 @@ model UatStopBankReading {
 
   stop UatUnloadingStop @relation(fields: [stopId], references: [id], onDelete: Cascade)
 
+  @@index([stopId])
   @@map("uat_stop_bank_readings")
 }
 
@@ -353,6 +393,7 @@ model StationInventorySnapshot {
   station      Station                      @relation(fields: [stationId], references: [id], onDelete: Cascade)
   bankReadings StationSnapshotBankReading[]
 
+  @@index([stationId, recordedAt])
   @@map("station_inventory_snapshots")
 }
 

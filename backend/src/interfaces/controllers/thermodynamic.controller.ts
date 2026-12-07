@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import {
   AuthenticatedRequest,
+  isAdminOrSuperRole,
   isAdminRole,
 } from '../../infrastructure/webserver/middlewares/auth.middleware';
 import { CalculateThermodynamicTransferUseCase } from '../../application/use-cases/CalculateThermodynamicTransfer';
@@ -10,7 +11,11 @@ import {
   PressureExceededException,
   STANDARD_PRESSURE_BAR,
 } from '../../domain/entities/Thermodynamics';
-import { prisma, resolveGasComposition } from './helpers';
+import {
+  getStationThermodynamicMeta,
+  prisma,
+  resolveGasComposition,
+} from './helpers';
 
 // Capa 3: Interface Adapters (Controllers)
 // Valida entradas del mundo exterior (HTTP/JSON) y las traduce para la Capa de Aplicación.
@@ -201,9 +206,17 @@ export class ThermodynamicController {
   public calculateInstantAforo = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       const payload = aforoInstantSchema.parse(req.body);
-      const admin = isAdminRole(req.user?.role);
+      const canViewAllStations = isAdminOrSuperRole(req.user?.role);
 
-      if (!admin) {
+      if (isAdminRole(req.user?.role) && payload.saveSnapshot) {
+        res.status(403).json({
+          success: false,
+          error: 'Los administradores operan en modo solo consulta y no pueden guardar cortes de aforo.',
+        });
+        return;
+      }
+
+      if (!canViewAllStations) {
         if (!req.user?.stationId) {
           res.status(403).json({ success: false, error: 'Tu usuario no tiene una estación asignada.' });
           return;
@@ -214,17 +227,14 @@ export class ThermodynamicController {
         }
       }
 
-      const effectiveStationId = !admin ? req.user?.stationId ?? null : payload.stationId ?? null;
-      const station = effectiveStationId
-        ? await prisma.station.findUnique({
-            where: { id: effectiveStationId },
-            include: { motherStation: { select: { defaultGasProfileId: true } } },
-          })
-        : null;
+      const effectiveStationId = !canViewAllStations
+        ? req.user?.stationId ?? null
+        : payload.stationId ?? null;
+      const station = await getStationThermodynamicMeta(effectiveStationId);
 
       const gasProfileId =
         payload.gasProfileId ??
-        station?.motherStation?.defaultGasProfileId ??
+        station?.motherGasProfileId ??
         station?.defaultGasProfileId ??
         null;
       const composition = await resolveGasComposition(gasProfileId);

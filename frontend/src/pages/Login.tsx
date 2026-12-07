@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ShieldAlert, Sun, Moon } from 'lucide-react';
+import { ShieldAlert, Sun, Moon, Clock } from 'lucide-react';
 import GasFlame from '../components/GasFlame';
+import { Spinner } from '../components/LoadingState';
 import { authService } from '../core/api/auth.service';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -12,20 +13,26 @@ export default function Login() {
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
-  const { login } = useAuth();
+  const { login, sessionNotice, clearSessionNotice } = useAuth();
   const { theme, toggleTheme } = useTheme();
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     setError('');
+    clearSessionNotice();
 
     try {
       const response = await authService.login(username, password);
-      login(response.token, response.user);
-      navigate('/app/home');
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Credenciales inválidas');
+      login(response);
+      navigate('/app/viajes', { replace: true });
+    } catch (err: unknown) {
+      const apiErr = err as { response?: { data?: { error?: string; message?: string } } };
+      setError(
+        apiErr.response?.data?.error ||
+          apiErr.response?.data?.message ||
+          'Credenciales inválidas'
+      );
     } finally {
       setIsLoading(false);
     }
@@ -56,6 +63,13 @@ export default function Login() {
         </div>
 
         <div className="ui-card shadow-none">
+          {sessionNotice && !error && (
+            <div className="mb-5 p-3 rounded-md bg-[var(--color-alert-yellow-bg)] border border-[var(--color-alert-yellow-border)] text-[var(--color-alert-yellow-text)] flex items-start gap-2.5 text-xs font-medium">
+              <Clock className="w-4 h-4 shrink-0 mt-0.5" />
+              <p>{sessionNotice}</p>
+            </div>
+          )}
+
           {error && (
             <div className="mb-5 p-3 rounded-md bg-[var(--color-alert-red-bg)] border border-[var(--color-alert-red-border)] text-[var(--color-alert-red-text)] flex items-start gap-2.5 text-xs font-medium">
               <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
@@ -66,13 +80,14 @@ export default function Login() {
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
               <label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1.5">
-                ID de Operador
+                Usuario
               </label>
               <input
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 className="ui-input text-sm"
+                autoComplete="username"
                 required
               />
             </div>
@@ -86,6 +101,7 @@ export default function Login() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="ui-input text-sm"
+                autoComplete="current-password"
                 required
               />
             </div>
@@ -93,9 +109,10 @@ export default function Login() {
             <button
               type="submit"
               disabled={isLoading}
-              className={`w-full mt-2 ui-button text-sm ${isLoading ? 'opacity-70 cursor-not-allowed' : ''}`}
+              className={`w-full mt-2 ui-button text-sm inline-flex items-center justify-center gap-2 ${isLoading ? 'opacity-75 cursor-not-allowed' : ''}`}
             >
-              {isLoading ? 'Autenticando...' : 'Iniciar Sesión'}
+              {isLoading && <Spinner size="sm" />}
+              <span>{isLoading ? 'Autenticando...' : 'Iniciar Sesión'}</span>
             </button>
           </form>
         </div>

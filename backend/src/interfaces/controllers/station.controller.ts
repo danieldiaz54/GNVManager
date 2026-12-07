@@ -2,9 +2,9 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import {
   AuthenticatedRequest,
-  isAdminRole,
+  isAdminOrSuperRole,
 } from '../../infrastructure/webserver/middlewares/auth.middleware';
-import { getParamId, handleControllerError, prisma } from './helpers';
+import { getParamId, handleControllerError, invalidateStationMetaCache, prisma } from './helpers';
 
 const stationSchema = z.object({
   name: z.string().trim().min(1),
@@ -34,8 +34,27 @@ const bankSchema = z.object({
 export const stationController = {
   async getStations(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
-      const admin = isAdminRole(req.user?.role);
+      const admin = isAdminOrSuperRole(req.user?.role);
       const where = !admin && req.user?.stationId ? { id: req.user.stationId } : {};
+      const summaryOnly = req.query.summary === 'true';
+
+      if (summaryOnly) {
+        const stations = await prisma.station.findMany({
+          where,
+          orderBy: [{ stationType: 'desc' }, { name: 'asc' }],
+          select: {
+            id: true,
+            name: true,
+            city: true,
+            stationType: true,
+            defaultGasProfileId: true,
+            motherStationId: true,
+            active: true,
+          },
+        });
+        res.status(200).json({ success: true, data: stations });
+        return;
+      }
 
       const stations = await prisma.station.findMany({
         where,
@@ -60,10 +79,11 @@ export const stationController = {
         res.status(400).json({ success: false, error: 'ID inválido' });
         return;
       }
-      if (!isAdminRole(req.user?.role) && req.user?.stationId !== id) {
+      if (!isAdminOrSuperRole(req.user?.role) && req.user?.stationId !== id) {
         res.status(403).json({ success: false, error: 'Solo puedes consultar tu propia estación.' });
         return;
       }
+      const includeSnapshots = req.query.includeSnapshots === 'true';
       const station = await prisma.station.findUnique({
         where: { id },
         include: {
@@ -71,11 +91,15 @@ export const stationController = {
             select: { id: true, name: true, defaultGasProfileId: true },
           },
           banks: { orderBy: { displayOrder: 'asc' } },
-          inventorySnapshots: {
-            orderBy: { recordedAt: 'desc' },
-            take: 20,
-            include: { bankReadings: true },
-          },
+          ...(includeSnapshots
+            ? {
+                inventorySnapshots: {
+                  orderBy: { recordedAt: 'desc' },
+                  take: 20,
+                  include: { bankReadings: true },
+                },
+              }
+            : {}),
         },
       });
       if (!station) {
@@ -193,6 +217,7 @@ export const stationController = {
 
         return st;
       });
+      invalidateStationMetaCache();
       res.status(200).json({ success: true, data: updated });
     } catch (error) {
       handleControllerError(res, error, 'Error actualizando estación');
@@ -212,6 +237,7 @@ export const stationController = {
         return;
       }
       await prisma.station.delete({ where: { id } });
+      invalidateStationMetaCache();
       res.status(204).send();
     } catch (error) {
       handleControllerError(res, error, 'Error eliminando estación');
@@ -305,7 +331,7 @@ export const stationController = {
         res.status(400).json({ success: false, error: 'ID de estación inválido' });
         return;
       }
-      if (!isAdminRole(req.user?.role) && req.user?.stationId !== stationId) {
+      if (!isAdminOrSuperRole(req.user?.role) && req.user?.stationId !== stationId) {
         res.status(403).json({ success: false, error: 'Solo puedes consultar cortes de tu estación.' });
         return;
       }

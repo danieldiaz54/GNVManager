@@ -1,5 +1,14 @@
 # Agentic Architecture Changelog
 
+## [2026-12-07] - Performance, Scalability & Low-Friction UX Governance
+
+### Added
+- **Subagent `performance-auditor`**: Definido en `.agents/performance-auditor/persona.md` para auditar escalabilidad horizontal/vertical, complejidad algorítmica, cargas bajo demanda sin datos innecesarios, mínima cantidad de clics y feedback visual con spinners (`LoadingState` / `Spinner`).
+- **Contextual Rulebook (`.agents/rules/performance-scalability.md`)**: Reglas transversales de rendimiento para backend (singleton Prisma, índices compuestos, `select` acotados, `compression`, cachés efímeros invalidables) y frontend (`React.lazy`, chunks Vite, caché cliente con TTL, `AbortController`, flujos de mínima fricción).
+
+### Changed
+- **`AGENTS.md`**: Incorporado `performance-auditor` como subagente #8 en el catálogo especializado, integrado en el diagrama y protocolo de ejecución del Orquestador (Sección 3) y referenciada `.agents/rules/performance-scalability.md` en la Sección 5.
+
 ## [2026-10-08] - Proactive Agentic Optimization & Safety Governance
 
 ### Added

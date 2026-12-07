@@ -1114,7 +1114,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div>
                 <label className="block text-[11px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
-                  Viaje Activo (Remisión y UAT) *
+                  Viaje Activo *
                 </label>
                 <select
                   value={unloadTripId}
@@ -1157,7 +1157,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
 
               <div>
                 <label className="block text-[11px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
-                  Temp. UAT en Llegada (°C) *
+                  Temp. UAT (°C) *
                 </label>
                 <input
                   type="text"
@@ -1183,7 +1183,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
 
               <div>
                 <label className="block text-[11px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
-                  Lectura Medidor Másico (kg — opcional)
+                  Lectura Medidor Másico
                 </label>
                 <input
                   type="text"
@@ -1215,7 +1215,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
               <div className="flex items-center gap-2">
                 <Droplets className="w-4 h-4 text-[var(--color-accent)]" />
                 <span className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-primary)]">
-                  Presiones de la UAT Llave por Llave ({cylinderRows.length} cilindros)
+                  Presiones de la UAT
                 </span>
               </div>
 

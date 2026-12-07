@@ -11,7 +11,11 @@ import {
   PressureExceededException,
   STANDARD_PRESSURE_BAR,
 } from '../../domain/entities/Thermodynamics';
-import { prisma, resolveGasComposition } from './helpers';
+import {
+  getStationThermodynamicMeta,
+  prisma,
+  resolveGasComposition,
+} from './helpers';
 
 // Capa 3: Interface Adapters (Controllers)
 // Valida entradas del mundo exterior (HTTP/JSON) y las traduce para la Capa de Aplicación.
@@ -226,16 +230,11 @@ export class ThermodynamicController {
       const effectiveStationId = !canViewAllStations
         ? req.user?.stationId ?? null
         : payload.stationId ?? null;
-      const station = effectiveStationId
-        ? await prisma.station.findUnique({
-            where: { id: effectiveStationId },
-            include: { motherStation: { select: { defaultGasProfileId: true } } },
-          })
-        : null;
+      const station = await getStationThermodynamicMeta(effectiveStationId);
 
       const gasProfileId =
         payload.gasProfileId ??
-        station?.motherStation?.defaultGasProfileId ??
+        station?.motherGasProfileId ??
         station?.defaultGasProfileId ??
         null;
       const composition = await resolveGasComposition(gasProfileId);

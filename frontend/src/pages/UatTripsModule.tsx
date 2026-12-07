@@ -16,6 +16,7 @@ import { TripService, UatTripDTO, UnloadingPreviewResult } from '../core/api/tri
 import { sanitizeDecimalInput } from '../core/utils/inputSanitizers';
 import { useAuth } from '../context/AuthContext';
 import DatePicker from '../components/DatePicker';
+import { LoadingState, Spinner } from '../components/LoadingState';
 
 type TripTab = 'list' | 'loading' | 'unloading';
 
@@ -69,6 +70,9 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
   const [trailers, setTrailers] = useState<TrailerUnitDTO[]>([]);
 
   const [loading, setLoading] = useState(true);
+  const [loadingBalanceId, setLoadingBalanceId] = useState<string | null>(null);
+  const [loadingUnloadTrip, setLoadingUnloadTrip] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -187,31 +191,9 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
   }, [trips, originStationFilter, dateFilter]);
 
   const initUnloadingForTripAndStation = useCallback(
-    (tripId: string, stationId: string) => {
+    async (tripId: string, stationId: string) => {
       const trip = trips.find((t) => t.id === tripId);
       const station = stations.find((s) => s.id === stationId);
-
-      if (trip) {
-        const count = trip.trailer.cylinderCount;
-        const lastStop =
-          trip.unloadingStops.length > 0
-            ? trip.unloadingStops[trip.unloadingStops.length - 1]
-            : null;
-
-        const nextRows: CylinderFormRow[] = Array.from({ length: count }, (_, idx) => {
-          const cylNum = idx + 1;
-          const prevReading = lastStop?.cylinderReadings.find(
-            (r) => r.cylinderNumber === cylNum
-          );
-          const initialPi = prevReading ? String(prevReading.finalPressureBar) : '';
-          return {
-            cylinderNumber: cylNum,
-            pi: initialPi,
-            pf: '',
-          };
-        });
-        setCylinderRows(nextRows);
-      }
 
       if (station) {
         setUatTempC('');
@@ -225,6 +207,44 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
           }))
         );
       }
+
+      if (trip) {
+        const count = trip.trailer.cylinderCount;
+        let lastStop =
+          trip.unloadingStops.length > 0
+            ? trip.unloadingStops[trip.unloadingStops.length - 1]
+            : null;
+
+        // Si el viaje tiene paradas previas pero el listado ligero no trajo lecturas de cilindros, consultar detalle bajo demanda
+        if (lastStop && !lastStop.cylinderReadings) {
+          try {
+            setLoadingUnloadTrip(true);
+            const fullTrip = await TripService.getTripById(trip.id);
+            lastStop =
+              fullTrip.unloadingStops.length > 0
+                ? fullTrip.unloadingStops[fullTrip.unloadingStops.length - 1]
+                : null;
+          } catch {
+            lastStop = null;
+          } finally {
+            setLoadingUnloadTrip(false);
+          }
+        }
+
+        const nextRows: CylinderFormRow[] = Array.from({ length: count }, (_, idx) => {
+          const cylNum = idx + 1;
+          const prevReading = lastStop?.cylinderReadings?.find(
+            (r) => r.cylinderNumber === cylNum
+          );
+          const initialPi = prevReading ? String(prevReading.finalPressureBar) : '';
+          return {
+            cylinderNumber: cylNum,
+            pi: initialPi,
+            pf: '',
+          };
+        });
+        setCylinderRows(nextRows);
+      }
     },
     [trips, stations]
   );
@@ -232,7 +252,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
   useEffect(() => {
     if (activeTab === 'unloading') {
       if (unloadTripId || unloadStationId) {
-        initUnloadingForTripAndStation(unloadTripId, unloadStationId);
+        void initUnloadingForTripAndStation(unloadTripId, unloadStationId);
       }
     }
   }, [activeTab, unloadTripId, unloadStationId, initUnloadingForTripAndStation]);
@@ -240,12 +260,14 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
   useEffect(() => {
     if (activeTab !== 'unloading' || !unloadTripId || !unloadStationId || cylinderRows.length === 0) {
       setUnloadPreview(null);
+      setPreviewLoading(false);
       return;
     }
 
     const tempVal = parseFloat(uatTempC);
     if (!Number.isFinite(tempVal)) {
       setUnloadPreview(null);
+      setPreviewLoading(false);
       return;
     }
 
@@ -255,50 +277,62 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
 
     if (!hasAnyInput) {
       setUnloadPreview(null);
+      setPreviewLoading(false);
       return;
     }
 
-    let cancelled = false;
+    const controller = new AbortController();
     const timer = setTimeout(() => {
-      void TripService.previewUnloadingStop(unloadTripId, {
-        stationId: unloadStationId,
-        isFinalStop,
-        uatTempC: tempVal,
-        ambientTempC: tempVal,
-        cylinders: cylinderRows.map((c) => ({
-          cylinderNumber: c.cylinderNumber,
-          initialPressureBar: parseFloat(c.pi) || 0,
-          finalPressureBar: parseFloat(c.pf) || 0,
-        })),
-        banks: bankRows.map((b) => ({
-          bankId: b.bankId,
-          bankLabel: b.bankLabel,
-          totalCapacityLiters: b.totalCapacityLiters,
-          initialPressureBar: parseFloat(b.pi) || 0,
-          finalPressureBar: parseFloat(b.pf) || 0,
-        })),
-      })
+      setPreviewLoading(true);
+      void TripService.previewUnloadingStop(
+        unloadTripId,
+        {
+          stationId: unloadStationId,
+          isFinalStop,
+          uatTempC: tempVal,
+          ambientTempC: tempVal,
+          cylinders: cylinderRows.map((c) => ({
+            cylinderNumber: c.cylinderNumber,
+            initialPressureBar: parseFloat(c.pi) || 0,
+            finalPressureBar: parseFloat(c.pf) || 0,
+          })),
+          banks: bankRows.map((b) => ({
+            bankId: b.bankId,
+            bankLabel: b.bankLabel,
+            totalCapacityLiters: b.totalCapacityLiters,
+            initialPressureBar: parseFloat(b.pi) || 0,
+            finalPressureBar: parseFloat(b.pf) || 0,
+          })),
+        },
+        controller.signal
+      )
         .then((res) => {
-          if (!cancelled) setUnloadPreview(res);
+          if (!controller.signal.aborted) setUnloadPreview(res);
         })
         .catch(() => {
-          if (!cancelled) setUnloadPreview(null);
+          if (!controller.signal.aborted) setUnloadPreview(null);
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setPreviewLoading(false);
         });
-    }, 250);
+    }, 300);
 
     return () => {
-      cancelled = true;
       clearTimeout(timer);
+      controller.abort();
     };
   }, [activeTab, unloadTripId, unloadStationId, uatTempC, isFinalStop, cylinderRows, bankRows]);
 
   const handleOpenBalance = async (tripId: string) => {
     try {
       setError(null);
+      setLoadingBalanceId(tripId);
       const detail = await TripService.getTripById(tripId);
       setSelectedTripDetail(detail);
     } catch {
       setError('No se pudo cargar el balance consolidado del viaje');
+    } finally {
+      setLoadingBalanceId(null);
     }
   };
 
@@ -581,9 +615,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
           </div>
 
           {loading ? (
-            <div className="py-12 text-center text-xs font-mono text-[var(--color-text-secondary)] border border-[var(--color-border)] rounded-lg bg-[var(--color-surface)]">
-              Cargando viajes UAT...
-            </div>
+            <LoadingState variant="panel" label="Cargando viajes UAT..." />
           ) : filteredTrips.length === 0 ? (
             <div className="py-12 text-center text-xs font-mono text-[var(--color-text-secondary)] border border-dashed border-[var(--color-border)] rounded-lg bg-[var(--color-surface)]">
               No hay viajes registrados para este filtro. Inicia un cargue en Estación Madre.
@@ -644,11 +676,16 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
                           <div className="flex items-center justify-end gap-1.5 flex-wrap">
                             <button
                               type="button"
+                              disabled={loadingBalanceId === trip.id}
                               onClick={() => void handleOpenBalance(trip.id)}
-                              className="p-1.5 rounded border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-accent)] cursor-pointer"
+                              className="p-1.5 rounded border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-accent)] cursor-pointer disabled:opacity-60"
                               title="Ver Balance del Viaje"
                             >
-                              <Eye className="w-3.5 h-3.5" />
+                              {loadingBalanceId === trip.id ? (
+                                <Spinner size="xs" className="text-[var(--color-accent)]" />
+                              ) : (
+                                <Eye className="w-3.5 h-3.5" />
+                              )}
                             </button>
                             {isSuperAdmin && (
                               <button
@@ -1136,7 +1173,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
               onClick={() => void handleSaveLoading()}
               className="flex items-center justify-center gap-1.5 px-5 py-2.5 min-h-[40px] text-xs font-semibold bg-[var(--color-accent)] text-white rounded cursor-pointer w-full sm:w-auto disabled:opacity-50"
             >
-              <Check className="w-4 h-4" />
+              {submitting ? <Spinner size="sm" /> : <Check className="w-4 h-4" />}
               {submitting
                 ? 'Guardando...'
                 : loadingMode === 'new'
@@ -1257,16 +1294,28 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
           <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg overflow-hidden">
             <div className="px-5 py-3 bg-[var(--color-canvas)] border-b border-[var(--color-border)] flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Droplets className="w-4 h-4 text-[var(--color-accent)]" />
+                {previewLoading || loadingUnloadTrip ? (
+                  <Spinner size="sm" className="text-[var(--color-accent)]" />
+                ) : (
+                  <Droplets className="w-4 h-4 text-[var(--color-accent)]" />
+                )}
                 <span className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-primary)]">
                   Presiones de la UAT
                 </span>
               </div>
-              {unloadPreview && (
+              {loadingUnloadTrip ? (
+                <span className="text-xs font-mono text-[var(--color-text-secondary)]">
+                  Cargando lecturas previas...
+                </span>
+              ) : previewLoading ? (
+                <span className="text-xs font-mono text-[var(--color-text-secondary)]">
+                  Estimando descargue...
+                </span>
+              ) : unloadPreview ? (
                 <span className="text-xs font-mono font-bold text-[var(--color-accent)] tabular-nums">
                   Total descargado: {unloadPreview.totalUatVolumeSm3.toFixed(2)} m³
                 </span>
-              )}
+              ) : null}
             </div>
 
             <div className="overflow-x-auto w-full">
@@ -1450,7 +1499,7 @@ export default function UatTripsModule({ initialTab = 'list' }: UatTripsModulePr
               onClick={() => void handleSaveUnloading()}
               className="flex items-center justify-center gap-1.5 px-5 py-2.5 min-h-[40px] text-xs font-semibold bg-[var(--color-accent)] text-white rounded cursor-pointer w-full sm:w-auto disabled:opacity-50"
             >
-              <Check className="w-4 h-4" />
+              {submitting ? <Spinner size="sm" /> : <Check className="w-4 h-4" />}
               {submitting ? 'Registrando descargue...' : 'Guardar Parada de Descargue'}
             </button>
           </div>

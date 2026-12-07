@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ShieldAlert, Sun, Moon, Clock } from 'lucide-react';
 import GasFlame from '../components/GasFlame';
+import { Spinner } from '../components/LoadingState';
 import { authService } from '../core/api/auth.service';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -108,9 +109,10 @@ export default function Login() {
             <button
               type="submit"
               disabled={isLoading}
-              className={`w-full mt-2 ui-button text-sm ${isLoading ? 'opacity-70 cursor-not-allowed' : ''}`}
+              className={`w-full mt-2 ui-button text-sm inline-flex items-center justify-center gap-2 ${isLoading ? 'opacity-75 cursor-not-allowed' : ''}`}
             >
-              {isLoading ? 'Autenticando...' : 'Iniciar Sesión'}
+              {isLoading && <Spinner size="sm" />}
+              <span>{isLoading ? 'Autenticando...' : 'Iniciar Sesión'}</span>
             </button>
           </form>
         </div>

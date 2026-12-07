@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { thermodynamicsService, GasProfileDTO } from '../core/api/thermodynamic.service';
 import { sanitizeDecimalInput } from '../core/utils/inputSanitizers';
+import { LoadingState } from '../components/LoadingState';
 import {
   Plus,
   Search,
@@ -315,9 +316,7 @@ export default function GasProfilesModule() {
       {!isCreating && !isEditing && (
         <div>
           {loading ? (
-            <div className="py-16 text-center text-[var(--color-text-secondary)] text-xs font-mono border border-[var(--color-border)] rounded-lg bg-[var(--color-surface)]">
-              Cargando fuentes de gas...
-            </div>
+            <LoadingState variant="panel" label="Cargando fuentes de gas..." />
           ) : profiles.length === 0 ? (
             <div className="py-16 text-center text-[var(--color-text-secondary)] text-xs border border-dashed border-[var(--color-border)] rounded-md bg-[var(--color-canvas)] font-mono">
               No hay fuentes de gas registradas en el sistema. Haz clic en "Nueva Fuente de Gas" para registrar una.

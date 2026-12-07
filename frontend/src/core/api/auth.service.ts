@@ -1,5 +1,6 @@
 import axios, { InternalAxiosRequestConfig } from 'axios';
 import { API_BASE_URL } from './config';
+import { clearApiCache } from './cache';
 
 export type AppRole = 'SUPER_ADMIN' | 'ADMIN' | 'OPERATOR';
 
@@ -162,6 +163,7 @@ export class AuthService {
       { username, password: passwordPlain },
       { withCredentials: true }
     );
+    clearApiCache();
     inMemoryAccessToken = response.data.token;
     return response.data;
   }
@@ -188,6 +190,7 @@ export class AuthService {
       // Incluso si la red falla, limpiar token en memoria
     } finally {
       inMemoryAccessToken = null;
+      clearApiCache();
     }
   }
 
@@ -208,6 +211,9 @@ export class AuthService {
 
   setToken(token: string | null) {
     inMemoryAccessToken = token;
+    if (!token) {
+      clearApiCache();
+    }
   }
 
   getToken(): string | null {

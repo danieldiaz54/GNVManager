@@ -21,6 +21,7 @@ import { GasProfileDTO, thermodynamicsService } from '../core/api/thermodynamic.
 import { StorageModuleDTO, StorageService } from '../core/api/storage.service';
 import { sanitizeDecimalInput } from '../core/utils/inputSanitizers';
 import { useAuth } from '../context/AuthContext';
+import { LoadingState } from '../components/LoadingState';
 
 type ActiveTab = 'stations' | 'trailers';
 
@@ -402,9 +403,7 @@ export default function StationsFleetModule({ mode }: StationsFleetModuleProps) 
       )}
 
       {loading ? (
-        <div className="py-12 text-center text-xs font-mono text-[var(--color-text-secondary)] border border-[var(--color-border)] rounded-lg bg-[var(--color-surface)]">
-          Cargando configuración operativa...
-        </div>
+        <LoadingState variant="panel" label="Cargando configuración operativa..." />
       ) : activeTab === 'stations' ? (
         <div className="space-y-5">
           {canManageStationsAndFleet && (

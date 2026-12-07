@@ -16,6 +16,7 @@ import {
   setupAxiosInterceptors,
 } from '../core/api/auth.service';
 import SessionTimeoutModal from '../components/SessionTimeoutModal';
+import { LoadingState } from '../components/LoadingState';
 
 export type User = AuthUserDTO;
 
@@ -215,11 +216,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const canManageGasAndStorage = isSuperAdmin;
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-[var(--color-canvas)] flex items-center justify-center font-sans text-xs font-mono text-[var(--color-text-secondary)]">
-        Verificando sesión...
-      </div>
-    );
+    return <LoadingState variant="fullscreen" label="Verificando sesión..." />;
   }
 
   return (

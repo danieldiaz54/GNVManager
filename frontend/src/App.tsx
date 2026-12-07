@@ -1,16 +1,19 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
-import Login from './pages/Login';
+import { LoadingState } from './components/LoadingState';
 import SaaSLayout from './layouts/SaaSLayout';
-import ThermodynamicsModule from './pages/ThermodynamicsModule';
-import GasProfilesModule from './pages/GasProfilesModule';
-import StorageModulesModule from './pages/StorageModulesModule';
-import AforoCalculatorModule from './pages/AforoCalculatorModule';
-import UatTripsModule from './pages/UatTripsModule';
-import StationsFleetModule from './pages/StationsFleetModule';
-import UsersModule from './pages/UsersModule';
-import HomeModule from './pages/HomeModule';
+
+const Login = lazy(() => import('./pages/Login'));
+const HomeModule = lazy(() => import('./pages/HomeModule'));
+const AforoCalculatorModule = lazy(() => import('./pages/AforoCalculatorModule'));
+const UatTripsModule = lazy(() => import('./pages/UatTripsModule'));
+const StationsFleetModule = lazy(() => import('./pages/StationsFleetModule'));
+const UsersModule = lazy(() => import('./pages/UsersModule'));
+const ThermodynamicsModule = lazy(() => import('./pages/ThermodynamicsModule'));
+const GasProfilesModule = lazy(() => import('./pages/GasProfilesModule'));
+const StorageModulesModule = lazy(() => import('./pages/StorageModulesModule'));
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useAuth();
@@ -44,87 +47,144 @@ function AdminOrSuperRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function RouteFallback() {
+  return (
+    <div className="w-full max-w-7xl mx-auto py-8 px-2 sm:px-4">
+      <LoadingState variant="panel" label="Cargando módulo..." />
+    </div>
+  );
+}
+
 function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
         <BrowserRouter>
-          <Routes>
-            <Route
-              path="/login"
-              element={
-                <PublicLoginRoute>
-                  <Login />
-                </PublicLoginRoute>
-              }
-            />
-            <Route
-              path="/app"
-              element={
-                <ProtectedRoute>
-                  <SaaSLayout />
-                </ProtectedRoute>
-              }
-            >
-              <Route path="home" element={<HomeModule />} />
-              <Route path="aforo" element={<AforoCalculatorModule />} />
-              <Route path="viajes" element={<UatTripsModule initialTab="list" />} />
-              <Route path="viajes/cargue" element={<UatTripsModule initialTab="loading" />} />
-              <Route path="viajes/descargue" element={<UatTripsModule initialTab="unloading" />} />
+          <Suspense fallback={<LoadingState variant="fullscreen" label="Cargando aplicación..." />}>
+            <Routes>
               <Route
-                path="estaciones"
+                path="/login"
                 element={
-                  <AdminOrSuperRoute>
-                    <StationsFleetModule mode="stations" />
-                  </AdminOrSuperRoute>
+                  <PublicLoginRoute>
+                    <Login />
+                  </PublicLoginRoute>
                 }
               />
               <Route
-                path="flota"
+                path="/app"
                 element={
-                  <AdminOrSuperRoute>
-                    <StationsFleetModule mode="trailers" />
-                  </AdminOrSuperRoute>
+                  <ProtectedRoute>
+                    <SaaSLayout />
+                  </ProtectedRoute>
                 }
-              />
-              <Route
-                path="usuarios"
-                element={
-                  <AdminOrSuperRoute>
-                    <UsersModule />
-                  </AdminOrSuperRoute>
-                }
-              />
-              <Route
-                path="thermodynamics"
-                element={
-                  <SuperAdminRoute>
-                    <ThermodynamicsModule />
-                  </SuperAdminRoute>
-                }
-              />
-              <Route
-                path="gas-profiles"
-                element={
-                  <SuperAdminRoute>
-                    <GasProfilesModule />
-                  </SuperAdminRoute>
-                }
-              />
-              <Route
-                path="storage-modules"
-                element={
-                  <SuperAdminRoute>
-                    <StorageModulesModule />
-                  </SuperAdminRoute>
-                }
-              />
-              <Route index element={<Navigate to="viajes" replace />} />
-            </Route>
+              >
+                <Route
+                  path="home"
+                  element={
+                    <Suspense fallback={<RouteFallback />}>
+                      <HomeModule />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="aforo"
+                  element={
+                    <Suspense fallback={<RouteFallback />}>
+                      <AforoCalculatorModule />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="viajes"
+                  element={
+                    <Suspense fallback={<RouteFallback />}>
+                      <UatTripsModule initialTab="list" />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="viajes/cargue"
+                  element={
+                    <Suspense fallback={<RouteFallback />}>
+                      <UatTripsModule initialTab="loading" />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="viajes/descargue"
+                  element={
+                    <Suspense fallback={<RouteFallback />}>
+                      <UatTripsModule initialTab="unloading" />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="estaciones"
+                  element={
+                    <AdminOrSuperRoute>
+                      <Suspense fallback={<RouteFallback />}>
+                        <StationsFleetModule mode="stations" />
+                      </Suspense>
+                    </AdminOrSuperRoute>
+                  }
+                />
+                <Route
+                  path="flota"
+                  element={
+                    <AdminOrSuperRoute>
+                      <Suspense fallback={<RouteFallback />}>
+                        <StationsFleetModule mode="trailers" />
+                      </Suspense>
+                    </AdminOrSuperRoute>
+                  }
+                />
+                <Route
+                  path="usuarios"
+                  element={
+                    <AdminOrSuperRoute>
+                      <Suspense fallback={<RouteFallback />}>
+                        <UsersModule />
+                      </Suspense>
+                    </AdminOrSuperRoute>
+                  }
+                />
+                <Route
+                  path="thermodynamics"
+                  element={
+                    <SuperAdminRoute>
+                      <Suspense fallback={<RouteFallback />}>
+                        <ThermodynamicsModule />
+                      </Suspense>
+                    </SuperAdminRoute>
+                  }
+                />
+                <Route
+                  path="gas-profiles"
+                  element={
+                    <SuperAdminRoute>
+                      <Suspense fallback={<RouteFallback />}>
+                        <GasProfilesModule />
+                      </Suspense>
+                    </SuperAdminRoute>
+                  }
+                />
+                <Route
+                  path="storage-modules"
+                  element={
+                    <SuperAdminRoute>
+                      <Suspense fallback={<RouteFallback />}>
+                        <StorageModulesModule />
+                      </Suspense>
+                    </SuperAdminRoute>
+                  }
+                />
+                <Route index element={<Navigate to="viajes" replace />} />
+              </Route>
 
-            <Route path="/" element={<Navigate to="/app/viajes" replace />} />
-            <Route path="/dashboard" element={<Navigate to="/app/viajes" replace />} />
-          </Routes>
+              <Route path="/" element={<Navigate to="/app/viajes" replace />} />
+              <Route path="/dashboard" element={<Navigate to="/app/viajes" replace />} />
+            </Routes>
+          </Suspense>
         </BrowserRouter>
       </AuthProvider>
     </ThemeProvider>

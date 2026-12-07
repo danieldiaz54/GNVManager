@@ -18,6 +18,7 @@ import {
 import { UserDTO, UserService, UserSessionDTO } from '../core/api/user.service';
 import { StationDTO, StationService } from '../core/api/station.service';
 import { useAuth } from '../context/AuthContext';
+import { LoadingState } from '../components/LoadingState';
 
 function formatRoleLabel(role: string): string {
   const upper = role.toUpperCase();
@@ -499,8 +500,8 @@ export default function UsersModule() {
 
       <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg overflow-hidden">
         {loading ? (
-          <div className="py-12 text-center text-xs text-[var(--color-text-secondary)]">
-            Cargando usuarios...
+          <div className="py-10 flex justify-center">
+            <LoadingState variant="inline" label="Cargando usuarios..." />
           </div>
         ) : filteredUsers.length === 0 ? (
           <div className="py-12 text-center text-xs font-mono text-[var(--color-text-secondary)]">
@@ -671,8 +672,8 @@ export default function UsersModule() {
                               </div>
 
                               {isLoadingSess ? (
-                                <div className="py-4 text-center text-xs font-mono text-[var(--color-text-secondary)]">
-                                  Cargando historial de sesiones...
+                                <div className="py-5 flex justify-center">
+                                  <LoadingState variant="inline" label="Cargando historial de sesiones..." />
                                 </div>
                               ) : userSessions.length === 0 ? (
                                 <div className="py-4 text-center text-xs font-mono text-[var(--color-text-secondary)]">

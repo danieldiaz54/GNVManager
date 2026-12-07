@@ -63,8 +63,8 @@ export interface UatUnloadingStopDTO {
   administratorName?: string | null;
   observations?: string | null;
   station?: StationDTO;
-  cylinderReadings: UatStopCylinderReadingDTO[];
-  bankReadings: UatStopBankReadingDTO[];
+  cylinderReadings?: UatStopCylinderReadingDTO[];
+  bankReadings?: UatStopBankReadingDTO[];
 }
 
 export interface TripBalanceDTO {
@@ -201,11 +201,13 @@ export const TripService = {
 
   async previewUnloadingStop(
     tripId: string,
-    data: UnloadingStopInput
+    data: UnloadingStopInput,
+    signal?: AbortSignal
   ): Promise<UnloadingPreviewResult> {
     const res = await axios.post<{ success: boolean; data: UnloadingPreviewResult }>(
       `${API_BASE_URL}/trips/${tripId}/unloading-preview`,
-      data
+      data,
+      { signal }
     );
     return res.data.data;
   },

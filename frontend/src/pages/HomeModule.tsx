@@ -6,12 +6,14 @@ import { StorageService } from '../core/api/storage.service';
 import { StationService } from '../core/api/station.service';
 import { TripService } from '../core/api/trip.service';
 import { useAuth } from '../context/AuthContext';
+import { Spinner } from '../components/LoadingState';
 
 export default function HomeModule() {
   const [profileCount, setProfileCount] = useState<number>(0);
   const [storageCount, setStorageCount] = useState<number>(0);
   const [stationCount, setStationCount] = useState<number>(0);
   const [activeTripCount, setActiveTripCount] = useState<number>(0);
+  const [loadingCounts, setLoadingCounts] = useState<boolean>(true);
   const {
     user,
     canViewStationsAndFleet,
@@ -20,25 +22,56 @@ export default function HomeModule() {
   } = useAuth();
 
   useEffect(() => {
-    TripService.getTrips()
-      .then((res) => setActiveTripCount(res.filter((t) => t.status !== 'CERRADO').length))
-      .catch(() => setActiveTripCount(0));
+    let mounted = true;
+    const tasks: Promise<unknown>[] = [
+      TripService.getTrips()
+        .then((res) => {
+          if (mounted) setActiveTripCount(res.filter((t) => t.status !== 'CERRADO').length);
+        })
+        .catch(() => {
+          if (mounted) setActiveTripCount(0);
+        }),
+    ];
 
     if (canManageGasAndStorage) {
-      thermodynamicsService.getGasProfiles()
-        .then((res) => setProfileCount(res.length))
-        .catch(() => setProfileCount(0));
-
-      StorageService.getModules()
-        .then((res) => setStorageCount(res.length))
-        .catch(() => setStorageCount(0));
+      tasks.push(
+        thermodynamicsService
+          .getGasProfiles()
+          .then((res) => {
+            if (mounted) setProfileCount(res.length);
+          })
+          .catch(() => {
+            if (mounted) setProfileCount(0);
+          }),
+        StorageService.getModules()
+          .then((res) => {
+            if (mounted) setStorageCount(res.length);
+          })
+          .catch(() => {
+            if (mounted) setStorageCount(0);
+          })
+      );
     }
 
     if (canViewStationsAndFleet) {
-      StationService.getStations()
-        .then((res) => setStationCount(res.length))
-        .catch(() => setStationCount(0));
+      tasks.push(
+        StationService.getStations()
+          .then((res) => {
+            if (mounted) setStationCount(res.length);
+          })
+          .catch(() => {
+            if (mounted) setStationCount(0);
+          })
+      );
     }
+
+    void Promise.all(tasks).finally(() => {
+      if (mounted) setLoadingCounts(false);
+    });
+
+    return () => {
+      mounted = false;
+    };
   }, [canManageGasAndStorage, canViewStationsAndFleet]);
 
   const timeGreeting = () => {
@@ -155,8 +188,8 @@ export default function HomeModule() {
                 </div>
 
                 <div className="flex items-center justify-between sm:justify-end gap-5 shrink-0 pl-11 sm:pl-0">
-                  <span className="text-xs font-mono text-[var(--color-text-secondary)] tabular-nums">
-                    {mod.meta}
+                  <span className="text-xs font-mono text-[var(--color-text-secondary)] tabular-nums inline-flex items-center gap-1.5">
+                    {loadingCounts ? <Spinner size="xs" className="text-[var(--color-accent)]" /> : mod.meta}
                   </span>
                   <span className="text-xs font-semibold text-[var(--color-accent)]">
                     Abrir

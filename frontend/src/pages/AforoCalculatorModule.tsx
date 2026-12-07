@@ -19,6 +19,7 @@ import {
 } from '../core/api/thermodynamic.service';
 import { sanitizeDecimalInput } from '../core/utils/inputSanitizers';
 import { useAuth } from '../context/AuthContext';
+import { LoadingState, Spinner } from '../components/LoadingState';
 
 export default function AforoCalculatorModule() {
   const { isAdminOrSuper, canSaveAforo } = useAuth();
@@ -31,6 +32,7 @@ export default function AforoCalculatorModule() {
 
   const [result, setResult] = useState<AforoInstantResult | null>(null);
   const [snapshots, setSnapshots] = useState<StationInventorySnapshotDTO[]>([]);
+  const [loadingSnapshots, setLoadingSnapshots] = useState(false);
   const [expandedSnapshotId, setExpandedSnapshotId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [calculating, setCalculating] = useState(false);
@@ -62,10 +64,13 @@ export default function AforoCalculatorModule() {
       return;
     }
     try {
+      setLoadingSnapshots(true);
       const data = await StationService.getSnapshots(stationId);
       setSnapshots(data);
     } catch {
       setSnapshots([]);
+    } finally {
+      setLoadingSnapshots(false);
     }
   }, []);
 
@@ -122,7 +127,7 @@ export default function AforoCalculatorModule() {
   }, [temperatureStr]);
 
   const runAforoCalculation = useCallback(
-    async (saveSnapshot = false) => {
+    async (saveSnapshot = false, signal?: AbortSignal) => {
       if (!selectedStation || selectedStation.banks.length === 0) return;
 
       const tempVal = parseFloat(temperatureStr);
@@ -147,14 +152,19 @@ export default function AforoCalculatorModule() {
         setError(null);
         setSaveMessage(null);
 
-        const res = await thermodynamicsService.calculateInstantAforo({
-          stationId: selectedStation.id,
-          temperatureC: tempVal,
-          atmosphericPressureBar: selectedStation.atmosphericPressureBar,
-          saveSnapshot,
-          notes: notes.trim() || null,
-          banks: banksPayload,
-        });
+        const res = await thermodynamicsService.calculateInstantAforo(
+          {
+            stationId: selectedStation.id,
+            temperatureC: tempVal,
+            atmosphericPressureBar: selectedStation.atmosphericPressureBar,
+            saveSnapshot,
+            notes: notes.trim() || null,
+            banks: banksPayload,
+          },
+          signal
+        );
+
+        if (signal?.aborted) return;
 
         setResult(res);
         if (saveSnapshot) {
@@ -165,11 +175,15 @@ export default function AforoCalculatorModule() {
           await loadSnapshots(selectedStation.id);
         }
       } catch (err: unknown) {
-        const apiErr = err as { response?: { data?: { error?: string } } };
+        if (signal?.aborted) return;
+        const apiErr = err as { code?: string; name?: string; response?: { data?: { error?: string } } };
+        if (apiErr.code === 'ERR_CANCELED' || apiErr.name === 'CanceledError') return;
         setError(apiErr.response?.data?.error || 'Error calculando el aforo físico');
       } finally {
-        setCalculating(false);
-        setSaving(false);
+        if (!signal?.aborted) {
+          setCalculating(false);
+          setSaving(false);
+        }
       }
     },
     [
@@ -186,10 +200,14 @@ export default function AforoCalculatorModule() {
       if (!hasAnyPressure || !hasValidTemperature) setResult(null);
       return;
     }
+    const controller = new AbortController();
     const timer = setTimeout(() => {
-      void runAforoCalculation(false);
-    }, 250);
-    return () => clearTimeout(timer);
+      void runAforoCalculation(false, controller.signal);
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [selectedStation, hasAnyPressure, hasValidTemperature, bankPressures, temperatureStr, runAforoCalculation]);
 
   return (
@@ -210,12 +228,18 @@ export default function AforoCalculatorModule() {
       {/* Barra de Estado Compacta (~40px) */}
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 min-h-[42px] rounded-md border border-[var(--color-border)] bg-[var(--color-surface)]">
         <div className="flex items-center gap-2.5 min-w-0">
-          <Flame className="w-4 h-4 text-[var(--color-accent)] shrink-0" />
+          {calculating || loading ? (
+            <Spinner size="sm" className="text-[var(--color-accent)]" />
+          ) : (
+            <Flame className="w-4 h-4 text-[var(--color-accent)] shrink-0" />
+          )}
           <span className="text-xs font-semibold text-[var(--color-text-primary)] font-mono tabular-nums">
-            {result
-              ? `Inventario estimado: ${result.totalVolumeSm3.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m³ · ${result.totalMassKg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg`
+            {loading
+              ? 'Cargando estaciones...'
               : calculating
               ? 'Calculando inventario...'
+              : result
+              ? `Inventario estimado: ${result.totalVolumeSm3.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m³ · ${result.totalMassKg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg`
               : 'Calculadora en espera — ingresa temperatura y presiones'}
           </span>
         </div>
@@ -384,7 +408,7 @@ export default function AforoCalculatorModule() {
                 onClick={() => void runAforoCalculation(true)}
                 className="flex items-center justify-center gap-1.5 px-5 py-2.5 min-h-[40px] text-xs font-semibold bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] disabled:opacity-50 disabled:cursor-not-allowed rounded cursor-pointer w-full lg:w-auto"
               >
-                <Check className="w-4 h-4" />
+                {saving ? <Spinner size="sm" /> : <Check className="w-4 h-4" />}
                 {saving ? 'Guardando...' : 'Guardar'}
               </button>
             </div>
@@ -402,7 +426,11 @@ export default function AforoCalculatorModule() {
             </span>
           </div>
 
-          {snapshots.length === 0 ? (
+          {loadingSnapshots ? (
+            <div className="py-8 flex justify-center">
+              <LoadingState variant="inline" label="Cargando cortes recientes..." />
+            </div>
+          ) : snapshots.length === 0 ? (
             <div className="p-6 text-center text-xs font-mono text-[var(--color-text-secondary)]">
               Aún no hay cortes físicos guardados para esta estación.
             </div>

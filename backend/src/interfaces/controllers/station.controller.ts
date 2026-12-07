@@ -4,7 +4,7 @@ import {
   AuthenticatedRequest,
   isAdminOrSuperRole,
 } from '../../infrastructure/webserver/middlewares/auth.middleware';
-import { getParamId, handleControllerError, prisma } from './helpers';
+import { getParamId, handleControllerError, invalidateStationMetaCache, prisma } from './helpers';
 
 const stationSchema = z.object({
   name: z.string().trim().min(1),
@@ -193,6 +193,7 @@ export const stationController = {
 
         return st;
       });
+      invalidateStationMetaCache();
       res.status(200).json({ success: true, data: updated });
     } catch (error) {
       handleControllerError(res, error, 'Error actualizando estación');
@@ -212,6 +213,7 @@ export const stationController = {
         return;
       }
       await prisma.station.delete({ where: { id } });
+      invalidateStationMetaCache();
       res.status(204).send();
     } catch (error) {
       handleControllerError(res, error, 'Error eliminando estación');

@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { API_BASE_URL } from './config';
+import { cachedFetch, invalidateApiCache } from './cache';
 import { StationInventorySnapshotDTO } from './station.service';
 
 export interface AforoInstantBankInput {
@@ -119,15 +120,25 @@ export interface IThermodynamicsService {
     items: BatchCalculationItem[]
   ): Promise<Array<{ id: number | string; result: TransferResult }>>;
 
-  calculateInstantAforo(payload: AforoInstantRequest): Promise<AforoInstantResult>;
+  calculateInstantAforo(
+    payload: AforoInstantRequest,
+    signal?: AbortSignal
+  ): Promise<AforoInstantResult>;
 }
 
 export class AxiosThermodynamicsService implements IThermodynamicsService {
   private baseURL = API_BASE_URL;
 
-  async getGasProfiles(): Promise<GasProfileDTO[]> {
-    const response = await axios.get(`${this.baseURL}/gas-profiles`);
-    return response.data;
+  async getGasProfiles(forceRefresh = false): Promise<GasProfileDTO[]> {
+    return cachedFetch(
+      'gas-profiles:list',
+      async () => {
+        const response = await axios.get(`${this.baseURL}/gas-profiles`);
+        return response.data;
+      },
+      60_000,
+      forceRefresh
+    );
   }
 
   async getGasProfileById(id: string): Promise<GasProfileDTO> {
@@ -137,16 +148,19 @@ export class AxiosThermodynamicsService implements IThermodynamicsService {
 
   async createGasProfile(data: Omit<GasProfileDTO, 'id'>): Promise<GasProfileDTO> {
     const response = await axios.post(`${this.baseURL}/gas-profiles`, data);
+    invalidateApiCache('gas-profiles');
     return response.data;
   }
 
   async updateGasProfile(id: string, data: Omit<GasProfileDTO, 'id'>): Promise<GasProfileDTO> {
     const response = await axios.put(`${this.baseURL}/gas-profiles/${id}`, data);
+    invalidateApiCache('gas-profiles');
     return response.data;
   }
 
   async deleteGasProfile(id: string): Promise<void> {
     await axios.delete(`${this.baseURL}/gas-profiles/${id}`);
+    invalidateApiCache('gas-profiles');
   }
 
   async calculateTransfer(
@@ -198,8 +212,13 @@ export class AxiosThermodynamicsService implements IThermodynamicsService {
     return response.data.data;
   }
 
-  async calculateInstantAforo(payload: AforoInstantRequest): Promise<AforoInstantResult> {
-    const response = await axios.post(`${this.baseURL}/thermodynamics/aforo-instant`, payload);
+  async calculateInstantAforo(
+    payload: AforoInstantRequest,
+    signal?: AbortSignal
+  ): Promise<AforoInstantResult> {
+    const response = await axios.post(`${this.baseURL}/thermodynamics/aforo-instant`, payload, {
+      signal,
+    });
     return response.data.data;
   }
 }

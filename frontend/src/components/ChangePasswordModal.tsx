@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { KeyRound, X, Check, AlertCircle } from 'lucide-react';
 import { authService } from '../core/api/auth.service';
+import { Spinner } from './LoadingState';
 
 interface ChangePasswordModalProps {
   onClose: () => void;
@@ -135,7 +136,7 @@ export default function ChangePasswordModal({ onClose }: ChangePasswordModalProp
               disabled={saving}
               className="flex items-center justify-center gap-1.5 px-4 py-2 min-h-[40px] text-xs font-semibold bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] rounded cursor-pointer w-full sm:w-auto disabled:opacity-50"
             >
-              <Check className="w-4 h-4" />
+              {saving ? <Spinner size="sm" /> : <Check className="w-4 h-4" />}
               {saving ? 'Guardando...' : 'Actualizar Contraseña'}
             </button>
           </div>

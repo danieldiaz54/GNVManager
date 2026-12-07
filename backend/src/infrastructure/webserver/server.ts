@@ -20,6 +20,7 @@ if (fs.existsSync(specificEnvPath)) {
 
 import express, { Request, Response, NextFunction } from 'express';
 import helmet from 'helmet';
+import compression from 'compression';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
@@ -39,8 +40,9 @@ getJwtSecret();
 
 const app = express();
 
-// 1. Hardening de Cabeceras HTTP (Helmet)
+// 1. Hardening de Cabeceras HTTP (Helmet) y Compresión Gzip
 app.use(helmet());
+app.use(compression());
 
 // 2. Parseo de JSON y Cookies HttpOnly
 app.use(express.json({ limit: '50kb' }));

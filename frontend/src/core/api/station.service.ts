@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { API_BASE_URL } from './config';
+import { cachedFetch, invalidateApiCache } from './cache';
 
 export interface StationStorageBankDTO {
   id: string;
@@ -85,23 +86,35 @@ export interface StationBankUpsertInput {
 }
 
 export const StationService = {
-  async getStations(): Promise<StationDTO[]> {
-    const res = await axios.get<{ success: boolean; data: StationDTO[] }>(`${API_BASE_URL}/stations`);
-    return res.data.data;
+  async getStations(forceRefresh = false): Promise<StationDTO[]> {
+    return cachedFetch(
+      'stations:list',
+      async () => {
+        const res = await axios.get<{ success: boolean; data: StationDTO[] }>(
+          `${API_BASE_URL}/stations`
+        );
+        return res.data.data;
+      },
+      60_000,
+      forceRefresh
+    );
   },
 
   async createStation(data: StationUpsertInput): Promise<StationDTO> {
     const res = await axios.post<{ success: boolean; data: StationDTO }>(`${API_BASE_URL}/stations`, data);
+    invalidateApiCache('stations');
     return res.data.data;
   },
 
   async updateStation(id: string, data: StationUpsertInput): Promise<StationDTO> {
     const res = await axios.put<{ success: boolean; data: StationDTO }>(`${API_BASE_URL}/stations/${id}`, data);
+    invalidateApiCache('stations');
     return res.data.data;
   },
 
   async deleteStation(id: string): Promise<void> {
     await axios.delete(`${API_BASE_URL}/stations/${id}`);
+    invalidateApiCache('stations');
   },
 
   async createBank(stationId: string, data: StationBankUpsertInput): Promise<StationStorageBankDTO> {
@@ -109,6 +122,7 @@ export const StationService = {
       `${API_BASE_URL}/stations/${stationId}/banks`,
       data
     );
+    invalidateApiCache('stations');
     return res.data.data;
   },
 
@@ -121,11 +135,13 @@ export const StationService = {
       `${API_BASE_URL}/stations/${stationId}/banks/${bankId}`,
       data
     );
+    invalidateApiCache('stations');
     return res.data.data;
   },
 
   async deleteBank(stationId: string, bankId: string): Promise<void> {
     await axios.delete(`${API_BASE_URL}/stations/${stationId}/banks/${bankId}`);
+    invalidateApiCache('stations');
   },
 
   async getSnapshots(stationId: string): Promise<StationInventorySnapshotDTO[]> {

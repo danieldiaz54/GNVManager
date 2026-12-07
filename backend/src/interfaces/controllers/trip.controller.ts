@@ -241,19 +241,61 @@ export const tripController = {
         }
       }
 
+      const rawLimit = Number(req.query.limit);
+      const take =
+        Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.floor(rawLimit), 300) : 100;
+
       const trips = await prisma.uatTrip.findMany({
         where,
         orderBy: { startedAt: 'desc' },
+        take,
         include: {
-          originStation: true,
-          trailer: true,
-          loadingEvents: { orderBy: { eventDate: 'asc' } },
+          originStation: {
+            select: {
+              id: true,
+              name: true,
+              city: true,
+              stationType: true,
+              tolerancePercent: true,
+            },
+          },
+          trailer: {
+            select: {
+              id: true,
+              plate: true,
+              code: true,
+              cylinderCount: true,
+              cylinderCapacityLiters: true,
+              totalCapacityLiters: true,
+            },
+          },
+          loadingEvents: {
+            orderBy: { eventDate: 'asc' },
+            select: {
+              id: true,
+              eventType: true,
+              eventDate: true,
+              initialPressureBar: true,
+              finalPressureBar: true,
+              initialTempC: true,
+              finalTempC: true,
+              calculatedVolumeSm3: true,
+              calculatedMassKg: true,
+            },
+          },
           unloadingStops: {
             orderBy: { stopOrder: 'asc' },
-            include: {
-              station: true,
-              cylinderReadings: { orderBy: { cylinderNumber: 'asc' } },
-              bankReadings: true,
+            select: {
+              id: true,
+              stopOrder: true,
+              stationId: true,
+              isFinalStop: true,
+              uatTempC: true,
+              totalUatVolumeSm3: true,
+              totalBankVolumeSm3: true,
+              station: {
+                select: { id: true, name: true, city: true },
+              },
             },
           },
         },

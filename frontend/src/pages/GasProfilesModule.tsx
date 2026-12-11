@@ -200,7 +200,7 @@ export default function GasProfilesModule() {
   const isFormOpen = isCreating || Boolean(editingId);
 
   return (
-    <div className="w-full space-y-6 py-4 px-2 sm:px-4 font-sans">
+    <div className="w-full max-w-7xl mx-auto space-y-6 py-4 px-2 sm:px-4 font-sans overflow-hidden">
       <PageHeader
         title="Fuentes de Gas"
         icon={Flame}

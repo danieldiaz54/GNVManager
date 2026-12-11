@@ -193,6 +193,9 @@ model StorageModule {
 
   createdAt               DateTime @default(now())
 
+  stationBanks StationStorageBank[]
+  trailers     TrailerUnit[]
+
   @@index([type, name])
   @@index([createdAt])
   @@map("storage_modules")
@@ -202,13 +205,9 @@ model StorageModule {
 model Station {
   id                     String   @id @default(uuid())
   name                   String   @unique
-  ceco                   String?
   city                   String
   stationType            String   @default("HIJA") // "MADRE" | "HIJA"
   atmosphericPressureBar Float    @default(1.01325)
-  defaultTempC           Float    @default(30.0)
-  dispenserDensity       Float    @default(0.703)
-  tolerancePercent       Float    @default(2.0)
   defaultGasProfileId    String?
   motherStationId        String?
   active                 Boolean  @default(true)
@@ -242,7 +241,8 @@ model StationStorageBank {
   workingPressureBar     Float   @default(250.0)
   active                 Boolean @default(true)
 
-  station Station @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  station       Station        @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  storageModule StorageModule? @relation(fields: [storageModuleId], references: [id], onDelete: SetNull)
 
   @@index([stationId, active, displayOrder])
   @@index([storageModuleId])
@@ -263,7 +263,8 @@ model TrailerUnit {
   active                 Boolean  @default(true)
   createdAt              DateTime @default(now())
 
-  trips UatTrip[]
+  storageModule StorageModule? @relation(fields: [storageModuleId], references: [id], onDelete: SetNull)
+  trips         UatTrip[]
 
   @@index([active, plate])
   @@index([storageModuleId])

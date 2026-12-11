@@ -248,7 +248,6 @@ export const tripService = {
     totalUnloadedUatSm3: number;
     totalUnloadedBanksSm3: number;
     residualHeelSm3: number;
-    originStation: { tolerancePercent: number };
   }) {
     const baseExpectedSm3 =
       trip.totalMeteredVolumeSm3 > 0
@@ -258,7 +257,7 @@ export const tripService = {
     const variation = sharedThermo.evaluateVariation(
       baseExpectedSm3,
       trip.totalUnloadedUatSm3,
-      trip.originStation.tolerancePercent,
+      2.5,
       3.0
     );
 

@@ -26,7 +26,7 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
 function PublicLoginRoute({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useAuth();
   if (isAuthenticated) {
-    return <Navigate to="/app/viajes" replace />;
+    return <Navigate to="/app/home" replace />;
   }
   return <>{children}</>;
 }
@@ -34,7 +34,7 @@ function PublicLoginRoute({ children }: { children: ReactNode }) {
 function SuperAdminRoute({ children }: { children: ReactNode }) {
   const { isSuperAdmin } = useAuth();
   if (!isSuperAdmin) {
-    return <Navigate to="/app/viajes" replace />;
+    return <Navigate to="/app/home" replace />;
   }
   return <>{children}</>;
 }
@@ -42,7 +42,7 @@ function SuperAdminRoute({ children }: { children: ReactNode }) {
 function AdminOrSuperRoute({ children }: { children: ReactNode }) {
   const { isAdminOrSuper } = useAuth();
   if (!isAdminOrSuper) {
-    return <Navigate to="/app/viajes" replace />;
+    return <Navigate to="/app/home" replace />;
   }
   return <>{children}</>;
 }
@@ -123,11 +123,11 @@ function App() {
                     </SuperAdminRoute>
                   }
                 />
-                <Route index element={<Navigate to="viajes" replace />} />
+                <Route index element={<Navigate to="home" replace />} />
               </Route>
 
-              <Route path="/" element={<Navigate to="/app/viajes" replace />} />
-              <Route path="/dashboard" element={<Navigate to="/app/viajes" replace />} />
+              <Route path="/" element={<Navigate to="/app/home" replace />} />
+              <Route path="/dashboard" element={<Navigate to="/app/home" replace />} />
             </Routes>
           </Suspense>
         </BrowserRouter>

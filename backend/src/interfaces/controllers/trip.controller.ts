@@ -81,7 +81,6 @@ const tripSummaryInclude = {
       name: true,
       city: true,
       stationType: true,
-      tolerancePercent: true,
     },
   },
   trailer: {
@@ -116,7 +115,6 @@ const tripDetailInclude = {
       name: true,
       city: true,
       stationType: true,
-      tolerancePercent: true,
     },
   },
   trailer: {

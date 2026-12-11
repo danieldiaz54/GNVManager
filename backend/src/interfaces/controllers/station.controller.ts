@@ -13,13 +13,9 @@ import {
 
 const stationSchema = z.object({
   name: z.string().trim().min(1),
-  ceco: z.string().trim().optional().nullable(),
   city: z.string().trim().min(1),
   stationType: z.enum(['MADRE', 'HIJA']).default('HIJA'),
   atmosphericPressureBar: z.number().positive().max(1.5).default(1.01325),
-  defaultTempC: z.number().min(-20).max(70).default(30.0),
-  dispenserDensity: z.number().positive().max(1.5).default(0.703),
-  tolerancePercent: z.number().positive().max(20).default(2.0),
   defaultGasProfileId: z.string().optional().nullable(),
   motherStationId: z.string().optional().nullable(),
   active: z.boolean().optional().default(true),

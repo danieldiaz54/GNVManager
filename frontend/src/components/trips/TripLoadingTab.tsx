@@ -57,17 +57,10 @@ export function TripLoadingTab({
     remisionNumber: '',
     originStationId: '',
     trailerId: '',
-    tractorPlate: '',
-    driverName: '',
     initialPressureBar: '',
     finalPressureBar: '',
     initialTempC: '',
     finalTempC: '',
-    towerMeterInitial: '',
-    towerMeterFinal: '',
-    cvMeterInitial: '',
-    cvMeterFinal: '',
-    notes: '',
   });
 
   // Solo cargar estaciones madre activas y tráileres activos
@@ -151,11 +144,6 @@ export function TripLoadingTab({
       return;
     }
 
-    const optNum = (s: string): number | null => {
-      const v = parseFloat(s);
-      return Number.isFinite(v) && s.trim() !== '' ? v : null;
-    };
-
     try {
       setSubmitting(true);
       if (loadingMode === 'new') {
@@ -167,20 +155,12 @@ export function TripLoadingTab({
           remisionNumber: loadForm.remisionNumber.trim(),
           originStationId: loadForm.originStationId,
           trailerId: loadForm.trailerId,
-          tractorPlate: loadForm.tractorPlate.trim() || null,
-          driverName: loadForm.driverName.trim() || null,
-          notes: loadForm.notes.trim() || null,
           initialLoading: {
             eventType: 'CARGUE_INICIAL',
             initialPressureBar: pi,
             finalPressureBar: pf,
             initialTempC: ti,
             finalTempC: tf,
-            towerMeterInitial: optNum(loadForm.towerMeterInitial),
-            towerMeterFinal: optNum(loadForm.towerMeterFinal),
-            cvMeterInitial: optNum(loadForm.cvMeterInitial),
-            cvMeterFinal: optNum(loadForm.cvMeterFinal),
-            notes: loadForm.notes.trim() || null,
           },
         });
         onSuccessNavigate(
@@ -197,11 +177,6 @@ export function TripLoadingTab({
           finalPressureBar: pf,
           initialTempC: ti,
           finalTempC: tf,
-          towerMeterInitial: optNum(loadForm.towerMeterInitial),
-          towerMeterFinal: optNum(loadForm.towerMeterFinal),
-          cvMeterInitial: optNum(loadForm.cvMeterInitial),
-          cvMeterFinal: optNum(loadForm.cvMeterFinal),
-          notes: loadForm.notes.trim() || null,
         });
         onSuccessNavigate(
           `Requinte agregado a remisión ${updated.remisionNumber}. Total cargado: ${updated.totalCalculatedLoadedSm3.toFixed(1)} m³.`
@@ -295,30 +270,6 @@ export function TripLoadingTab({
               ))}
             </select>
           </div>
-
-          <div>
-            <label className="block text-[11px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
-              Placa Cabezote
-            </label>
-            <input
-              type="text"
-              value={loadForm.tractorPlate}
-              onChange={(e) => setLoadForm((p) => ({ ...p, tractorPlate: e.target.value }))}
-              className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded font-mono uppercase focus:outline-none focus:border-[var(--color-accent)]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
-              Conductor
-            </label>
-            <input
-              type="text"
-              value={loadForm.driverName}
-              onChange={(e) => setLoadForm((p) => ({ ...p, driverName: e.target.value }))}
-              className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded focus:outline-none focus:border-[var(--color-accent)]"
-            />
-          </div>
         </div>
       ) : loadingOpenTrips ? (
         <LoadingState variant="inline" label="Cargando viajes abiertos..." />
@@ -390,53 +341,6 @@ export function TripLoadingTab({
             onChange={(val) => setLoadForm((p) => ({ ...p, finalTempC: val }))}
             className="h-10"
             onEnter={() => focusNextOrRun(LOADING_NUMERIC_KEYS, 'tf')}
-          />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div>
-          <label className="block text-[11px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
-            Torre Cargue Inicial
-          </label>
-          <NumericInput
-            ref={registerField('towerInit')}
-            value={loadForm.towerMeterInitial}
-            onChange={(val) => setLoadForm((p) => ({ ...p, towerMeterInitial: val }))}
-            onEnter={() => focusNextOrRun(LOADING_NUMERIC_KEYS, 'towerInit')}
-          />
-        </div>
-        <div>
-          <label className="block text-[11px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
-            Torre Cargue Final
-          </label>
-          <NumericInput
-            ref={registerField('towerFinal')}
-            value={loadForm.towerMeterFinal}
-            onChange={(val) => setLoadForm((p) => ({ ...p, towerMeterFinal: val }))}
-            onEnter={() => focusNextOrRun(LOADING_NUMERIC_KEYS, 'towerFinal')}
-          />
-        </div>
-        <div>
-          <label className="block text-[11px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
-            Corrector CV Inicial
-          </label>
-          <NumericInput
-            ref={registerField('cvInit')}
-            value={loadForm.cvMeterInitial}
-            onChange={(val) => setLoadForm((p) => ({ ...p, cvMeterInitial: val }))}
-            onEnter={() => focusNextOrRun(LOADING_NUMERIC_KEYS, 'cvInit')}
-          />
-        </div>
-        <div>
-          <label className="block text-[11px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
-            Corrector CV Final
-          </label>
-          <NumericInput
-            ref={registerField('cvFinal')}
-            value={loadForm.cvMeterFinal}
-            onChange={(val) => setLoadForm((p) => ({ ...p, cvMeterFinal: val }))}
-            onEnter={() => void handleSaveLoading()}
           />
         </div>
       </div>

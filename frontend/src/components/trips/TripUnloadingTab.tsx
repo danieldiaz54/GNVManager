@@ -49,9 +49,6 @@ export function TripUnloadingTab({
   const [unloadStationId, setUnloadStationId] = useState('');
   const [isFinalStop, setIsFinalStop] = useState(false);
   const [uatTempC, setUatTempC] = useState('');
-  const [administratorName, setAdministratorName] = useState('');
-  const [massMeterKg, setMassMeterKg] = useState('');
-  const [observations, setObservations] = useState('');
 
   const [cylinderRows, setCylinderRows] = useState<CylinderFormRow[]>([]);
   const [bankRows, setBankRows] = useState<BankFormRow[]>([]);
@@ -319,18 +316,12 @@ export function TripUnloadingTab({
       return;
     }
 
-    const massVal = parseFloat(massMeterKg);
-
     try {
       setSubmitting(true);
       const updated = await TripService.addUnloadingStop(unloadTripId, {
         stationId: unloadStationId,
         isFinalStop,
         uatTempC: tempVal,
-        ambientTempC: tempVal,
-        massMeterKg: Number.isFinite(massVal) && massVal > 0 ? massVal : null,
-        administratorName: administratorName.trim() || null,
-        observations: observations.trim() || null,
         cylinders: cylinderRows.map((c) => ({
           cylinderNumber: c.cylinderNumber,
           initialPressureBar: parseFloat(c.pi) || 0,
@@ -407,25 +398,6 @@ export function TripUnloadingTab({
               className="h-10"
               onEnter={() => focusNextOrRun(orderedFieldKeys, 'uatTemp')}
             />
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-bold uppercase text-[var(--color-text-secondary)] mb-1.5">
-              Administrador EDS
-            </label>
-            <input
-              type="text"
-              value={administratorName}
-              onChange={(e) => setAdministratorName(e.target.value)}
-              className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded focus:outline-none focus:border-[var(--color-accent)]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-bold uppercase text-[var(--color-text-secondary)] mb-1.5">
-              Lectura Medidor Másico
-            </label>
-            <NumericInput value={massMeterKg} onChange={setMassMeterKg} className="h-10" />
           </div>
 
           <div className="flex items-end pb-1">
@@ -665,19 +637,6 @@ export function TripUnloadingTab({
             </table>
           </div>
         )}
-      </div>
-
-      {/* Observaciones */}
-      <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg p-4">
-        <label className="block text-[11px] font-bold uppercase text-[var(--color-text-secondary)] mb-1.5">
-          Observaciones
-        </label>
-        <input
-          type="text"
-          value={observations}
-          onChange={(e) => setObservations(e.target.value)}
-          className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded focus:outline-none focus:border-[var(--color-accent)]"
-        />
       </div>
 
       <div className="flex flex-col-reverse sm:flex-row justify-end gap-2">

@@ -8,6 +8,7 @@ import { authService } from '../core/api/auth.service';
 import { extractApiError } from '../core/utils/apiError';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import loginBg from '../assets/login-bg.jpg';
 
 export default function Login() {
   const [username, setUsername] = useState('');
@@ -28,7 +29,7 @@ export default function Login() {
     try {
       const response = await authService.login(username, password);
       login(response);
-      navigate('/app/viajes', { replace: true });
+      navigate('/app/home', { replace: true });
     } catch (err: unknown) {
       setError(extractApiError(err, 'Credenciales inválidas'));
     } finally {
@@ -37,30 +38,35 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--color-canvas)] flex flex-col items-center justify-center p-6 font-sans relative">
+    <div
+      className="min-h-screen flex flex-col items-center justify-center p-6 font-sans relative bg-cover bg-center bg-no-repeat"
+      style={{ backgroundImage: `url(${loginBg})` }}
+    >
+      <div className="absolute inset-0 bg-black/45 pointer-events-none" aria-hidden="true" />
+
       <button
         type="button"
         onClick={toggleTheme}
-        className="absolute top-6 right-6 p-2 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
+        className="absolute top-6 right-6 z-10 p-2 rounded-md border border-[var(--color-border)] bg-white dark:bg-[#18181b] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
         title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
       >
         {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
       </button>
 
-      <div className="w-full max-w-sm">
-        <div className="flex flex-col items-center mb-7 text-center">
-          <div className="mb-4">
-            <GasFlame size={40} className="w-10 h-10" />
+      <div className="w-full max-w-sm relative z-10">
+        <div className="rounded-lg border border-[var(--color-border)] bg-white dark:bg-[#18181b] p-6 sm:p-8 shadow-2xl">
+          <div className="flex flex-col items-center mb-6 text-center">
+            <div className="mb-3">
+              <GasFlame size={40} className="w-10 h-10" />
+            </div>
+            <h1 className="text-2xl font-sans font-semibold tracking-tight text-[var(--color-text-primary)]">
+              GNV Manager
+            </h1>
+            <p className="text-xs text-[var(--color-text-secondary)] mt-1">
+              Ingresa tus credenciales para acceder al sistema
+            </p>
           </div>
-          <h1 className="text-2xl font-sans font-semibold tracking-tight text-[var(--color-text-primary)]">
-            GNV Manager
-          </h1>
-          <p className="text-xs text-[var(--color-text-secondary)] mt-1">
-            Ingresa tus credenciales para acceder al sistema
-          </p>
-        </div>
 
-        <div className="ui-card shadow-none">
           {sessionNotice && !error && (
             <AlertBanner variant="warning" message={sessionNotice} className="mb-5 font-medium" />
           )}

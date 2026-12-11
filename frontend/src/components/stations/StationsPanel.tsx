@@ -8,6 +8,7 @@ import {
   StationUpsertInput,
 } from '../../core/api/station.service';
 import { GasProfileDTO, thermodynamicsService } from '../../core/api/thermodynamic.service';
+import { StorageModuleDTO, StorageService } from '../../core/api/storage.service';
 import { useStationDetail } from '../../core/hooks/useStationDetail';
 import { extractApiError } from '../../core/utils/apiError';
 import { LoadingState, Spinner } from '../LoadingState';
@@ -47,6 +48,9 @@ export function StationsPanel({ canManage }: StationsPanelProps) {
   const [gasProfiles, setGasProfiles] = useState<GasProfileDTO[]>([]);
   const [gasProfilesLoaded, setGasProfilesLoaded] = useState(false);
   const [loadingGasProfiles, setLoadingGasProfiles] = useState(false);
+  const [storageModules, setStorageModules] = useState<StorageModuleDTO[]>([]);
+  const [storageModulesLoaded, setStorageModulesLoaded] = useState(false);
+  const [loadingStorageModules, setLoadingStorageModules] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [savingStation, setSavingStation] = useState(false);
@@ -69,13 +73,9 @@ export function StationsPanel({ canManage }: StationsPanelProps) {
   const [showStationForm, setShowStationForm] = useState(false);
   const [stationForm, setStationForm] = useState({
     name: '',
-    ceco: '',
     city: '',
     stationType: '' as '' | 'MADRE' | 'HIJA',
     atmosphericPressureBar: '',
-    defaultTempC: '',
-    dispenserDensity: '',
-    tolerancePercent: '',
     defaultGasProfileId: '',
     motherStationId: '',
   });
@@ -86,6 +86,7 @@ export function StationsPanel({ canManage }: StationsPanelProps) {
   const [bankForm, setBankForm] = useState({
     label: '',
     displayOrder: '',
+    storageModuleId: '',
     cylinderCount: '',
     cylinderCapacityLiters: '',
     workingPressureBar: '',
@@ -124,6 +125,20 @@ export function StationsPanel({ canManage }: StationsPanelProps) {
     }
   }, [gasProfilesLoaded, loadingGasProfiles, canManage]);
 
+  const ensureStorageModulesLoaded = useCallback(async () => {
+    if (storageModulesLoaded || loadingStorageModules || !canManage) return;
+    setLoadingStorageModules(true);
+    try {
+      const mods = await StorageService.getModules();
+      setStorageModules(mods.filter((m) => m.type === 'ESTACIONARIA'));
+      setStorageModulesLoaded(true);
+    } catch {
+      // No bloquear apertura del formulario
+    } finally {
+      setLoadingStorageModules(false);
+    }
+  }, [storageModulesLoaded, loadingStorageModules, canManage]);
+
   const motherStations = useMemo(
     () => stationSummaries.filter((s) => s.stationType === 'MADRE' && s.id !== editingStationId),
     [stationSummaries, editingStationId]
@@ -142,13 +157,9 @@ export function StationsPanel({ canManage }: StationsPanelProps) {
     setEditingStationId(null);
     setStationForm({
       name: '',
-      ceco: '',
       city: '',
       stationType: '',
       atmosphericPressureBar: '',
-      defaultTempC: '',
-      dispenserDensity: '',
-      tolerancePercent: '',
       defaultGasProfileId: '',
       motherStationId: '',
     });
@@ -162,13 +173,9 @@ export function StationsPanel({ canManage }: StationsPanelProps) {
     setEditingStationId(st.id);
     setStationForm({
       name: st.name,
-      ceco: st.ceco ?? '',
       city: st.city,
       stationType: st.stationType,
       atmosphericPressureBar: String(st.atmosphericPressureBar),
-      defaultTempC: String(st.defaultTempC),
-      dispenserDensity: String(st.dispenserDensity),
-      tolerancePercent: String(st.tolerancePercent),
       defaultGasProfileId: st.defaultGasProfileId ?? '',
       motherStationId: st.motherStationId ?? '',
     });
@@ -188,13 +195,9 @@ export function StationsPanel({ canManage }: StationsPanelProps) {
 
     const payload: StationUpsertInput = {
       name: stationForm.name.trim(),
-      ceco: stationForm.ceco.trim() || null,
       city: stationForm.city.trim(),
       stationType: stationForm.stationType,
       atmosphericPressureBar: parseFloat(stationForm.atmosphericPressureBar) || 1.01325,
-      defaultTempC: parseFloat(stationForm.defaultTempC) || 30,
-      dispenserDensity: parseFloat(stationForm.dispenserDensity) || 0.703,
-      tolerancePercent: parseFloat(stationForm.tolerancePercent) || 2,
       defaultGasProfileId:
         stationForm.stationType === 'MADRE' ? stationForm.defaultGasProfileId || null : null,
       motherStationId:
@@ -255,6 +258,7 @@ export function StationsPanel({ canManage }: StationsPanelProps) {
   };
 
   const openBankForm = (stationId: string, existing?: StationStorageBankDTO) => {
+    void ensureStorageModulesLoaded();
     setBankTargetStationId(stationId);
     setError(null);
     setNotice(null);
@@ -263,6 +267,7 @@ export function StationsPanel({ canManage }: StationsPanelProps) {
       setBankForm({
         label: existing.label,
         displayOrder: String(existing.displayOrder),
+        storageModuleId: existing.storageModuleId ?? '',
         cylinderCount: String(existing.cylinderCount),
         cylinderCapacityLiters: String(existing.cylinderCapacityLiters),
         workingPressureBar: String(existing.workingPressureBar),
@@ -272,11 +277,28 @@ export function StationsPanel({ canManage }: StationsPanelProps) {
       setBankForm({
         label: '',
         displayOrder: '',
+        storageModuleId: '',
         cylinderCount: '',
         cylinderCapacityLiters: '',
         workingPressureBar: '',
       });
     }
+  };
+
+  const handleSelectStorageModule = (moduleId: string) => {
+    if (!moduleId) {
+      setBankForm((p) => ({ ...p, storageModuleId: '' }));
+      return;
+    }
+    const mod = storageModules.find((m) => m.id === moduleId);
+    if (!mod) return;
+    setBankForm((p) => ({
+      ...p,
+      storageModuleId: mod.id,
+      cylinderCount: String(mod.cylinderCount),
+      cylinderCapacityLiters: String(mod.cylinderCapacityLiters),
+      workingPressureBar: String(mod.workingPressureBar),
+    }));
   };
 
   const saveBank = async (e: React.FormEvent) => {
@@ -296,6 +318,7 @@ export function StationsPanel({ canManage }: StationsPanelProps) {
       const payload = {
         label: bankForm.label.trim(),
         displayOrder: parseInt(bankForm.displayOrder, 10) || 1,
+        storageModuleId: bankForm.storageModuleId || null,
         cylinderCount,
         cylinderCapacityLiters,
         totalCapacityLiters: cylinderCount * cylinderCapacityLiters,
@@ -422,17 +445,6 @@ export function StationsPanel({ canManage }: StationsPanelProps) {
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
-                    CECO
-                  </label>
-                  <input
-                    type="text"
-                    value={stationForm.ceco}
-                    onChange={(e) => setStationForm((p) => ({ ...p, ceco: e.target.value }))}
-                    className="w-full h-9 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded font-mono text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-accent)]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
                     Ciudad / Plaza *
                   </label>
                   <input
@@ -474,33 +486,6 @@ export function StationsPanel({ canManage }: StationsPanelProps) {
                     onChange={(val) =>
                       setStationForm((p) => ({ ...p, atmosphericPressureBar: val }))
                     }
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
-                    Temperatura Base (°C)
-                  </label>
-                  <NumericInput
-                    value={stationForm.defaultTempC}
-                    onChange={(val) => setStationForm((p) => ({ ...p, defaultTempC: val }))}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
-                    Densidad Surtidor
-                  </label>
-                  <NumericInput
-                    value={stationForm.dispenserDensity}
-                    onChange={(val) => setStationForm((p) => ({ ...p, dispenserDensity: val }))}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
-                    Tolerancia Interna (%)
-                  </label>
-                  <NumericInput
-                    value={stationForm.tolerancePercent}
-                    onChange={(val) => setStationForm((p) => ({ ...p, tolerancePercent: val }))}
                   />
                 </div>
 
@@ -578,11 +563,6 @@ export function StationsPanel({ canManage }: StationsPanelProps) {
                   <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-[var(--color-accent-subtle)] text-[var(--color-accent)] border border-[var(--color-accent-border)]">
                     {selectedStation.stationType}
                   </span>
-                  {selectedStation.ceco && (
-                    <span className="text-[11px] font-mono text-[var(--color-text-secondary)]">
-                      CECO {selectedStation.ceco}
-                    </span>
-                  )}
                 </div>
 
                 {canManage && (
@@ -620,7 +600,7 @@ export function StationsPanel({ canManage }: StationsPanelProps) {
                 )}
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 p-4 bg-[var(--color-surface)] border-b border-[var(--color-border)] text-xs tabular-nums">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 bg-[var(--color-surface)] border-b border-[var(--color-border)] text-xs tabular-nums">
                 <div>
                   <span className="block text-[10px] font-mono uppercase text-[var(--color-text-secondary)]">
                     Ciudad
@@ -635,30 +615,6 @@ export function StationsPanel({ canManage }: StationsPanelProps) {
                   </span>
                   <span className="font-mono font-semibold text-[var(--color-text-primary)]">
                     {selectedStation.atmosphericPressureBar} bar
-                  </span>
-                </div>
-                <div>
-                  <span className="block text-[10px] font-mono uppercase text-[var(--color-text-secondary)]">
-                    Temp. Base
-                  </span>
-                  <span className="font-mono font-semibold text-[var(--color-text-primary)]">
-                    {selectedStation.defaultTempC} °C
-                  </span>
-                </div>
-                <div>
-                  <span className="block text-[10px] font-mono uppercase text-[var(--color-text-secondary)]">
-                    Densidad Surtidor
-                  </span>
-                  <span className="font-mono font-semibold text-[var(--color-text-primary)]">
-                    {selectedStation.dispenserDensity}
-                  </span>
-                </div>
-                <div>
-                  <span className="block text-[10px] font-mono uppercase text-[var(--color-text-secondary)]">
-                    Tolerancia Interna
-                  </span>
-                  <span className="font-mono font-semibold text-[var(--color-text-primary)]">
-                    {selectedStation.tolerancePercent}%
                   </span>
                 </div>
                 <div>
@@ -678,7 +634,31 @@ export function StationsPanel({ canManage }: StationsPanelProps) {
                   onSubmit={saveBank}
                   className="p-4 bg-[var(--color-canvas)] border-b border-[var(--color-border)] grid grid-cols-1 sm:grid-cols-6 gap-3 items-end"
                 >
-                  <div className="sm:col-span-2">
+                  <div className="sm:col-span-3">
+                    <label className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
+                      <span>Tipo de Almacenamiento</span>
+                      {loadingStorageModules && (
+                        <Spinner size="xs" className="text-[var(--color-accent)]" />
+                      )}
+                    </label>
+                    <select
+                      value={bankForm.storageModuleId}
+                      onChange={(e) => handleSelectStorageModule(e.target.value)}
+                      className="w-full h-9 px-2.5 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-accent)]"
+                    >
+                      <option value="" className="bg-white dark:bg-[#18181b]" />
+                      {storageModules.map((mod) => (
+                        <option
+                          key={mod.id}
+                          value={mod.id}
+                          className="bg-white dark:bg-[#18181b]"
+                        >
+                          {mod.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="sm:col-span-3">
                     <label className="block text-[10px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
                       Nombre de Batería / Módulo *
                     </label>

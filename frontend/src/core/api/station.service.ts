@@ -28,13 +28,9 @@ export interface StationSummaryDTO {
 export interface StationDTO {
   id: string;
   name: string;
-  ceco?: string | null;
   city: string;
   stationType: 'MADRE' | 'HIJA';
   atmosphericPressureBar: number;
-  defaultTempC: number;
-  dispenserDensity: number;
-  tolerancePercent: number;
   defaultGasProfileId?: string | null;
   motherStationId?: string | null;
   motherStation?: {
@@ -73,13 +69,9 @@ export interface StationInventorySnapshotDTO {
 
 export interface StationUpsertInput {
   name: string;
-  ceco?: string | null;
   city: string;
   stationType: 'MADRE' | 'HIJA';
   atmosphericPressureBar: number;
-  defaultTempC: number;
-  dispenserDensity: number;
-  tolerancePercent: number;
   defaultGasProfileId?: string | null;
   motherStationId?: string | null;
   active?: boolean;

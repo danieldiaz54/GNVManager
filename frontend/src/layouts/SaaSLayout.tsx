@@ -131,7 +131,7 @@ export default function SaaSLayout() {
       <header className="h-16 shrink-0 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 sm:px-8 flex items-center justify-between gap-3 z-30">
         {/* Izquierda: Identidad de Marca */}
         <Link
-          to="/app/viajes"
+          to="/app/home"
           className="flex items-center gap-2.5 shrink-0 hover:opacity-85 transition-opacity"
         >
           <GasFlame size={24} />

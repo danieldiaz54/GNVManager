@@ -84,7 +84,31 @@ export function handleControllerError(
     res.status(422).json({ success: false, error: error.message });
     return;
   }
+  if (error instanceof Prisma.PrismaClientInitializationError) {
+    console.error('[DB Unavailable]:', error.message);
+    res.status(503).json({
+      success: false,
+      error: 'No hay conexión con la base de datos. Intenta nuevamente en unos segundos.',
+      code: 'DB_UNAVAILABLE',
+    });
+    return;
+  }
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    if (
+      error.code === 'P1001' ||
+      error.code === 'P1002' ||
+      error.code === 'P1008' ||
+      error.code === 'P1017' ||
+      error.code === 'P2024'
+    ) {
+      console.error(`[DB Unavailable ${error.code}]:`, error.message);
+      res.status(503).json({
+        success: false,
+        error: 'No hay conexión con la base de datos. Intenta nuevamente en unos segundos.',
+        code: 'DB_UNAVAILABLE',
+      });
+      return;
+    }
     if (error.code === 'P2002') {
       res.status(409).json({
         success: false,

@@ -1,4 +1,4 @@
-import { Fragment, useState, useEffect, useMemo } from 'react';
+import { Fragment, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   Users,
   Plus,
@@ -6,7 +6,6 @@ import {
   Trash2,
   Check,
   X,
-  AlertCircle,
   Shield,
   Building2,
   ChevronDown,
@@ -16,46 +15,33 @@ import {
   Wrench,
 } from 'lucide-react';
 import { UserDTO, UserService, UserSessionDTO } from '../core/api/user.service';
-import { StationDTO, StationService } from '../core/api/station.service';
+import { StationService, StationSummaryDTO } from '../core/api/station.service';
 import { useAuth } from '../context/AuthContext';
-import { LoadingState } from '../components/LoadingState';
-
-function formatRoleLabel(role: string): string {
-  const upper = role.toUpperCase();
-  if (upper === 'SUPER_ADMIN') return 'Ingeniero';
-  if (upper === 'ADMIN') return 'Administrador';
-  return 'Operador';
-}
-
-function formatRevokeReason(reason?: string | null, isActive?: boolean): string {
-  if (isActive) return 'En curso';
-  switch (reason) {
-    case 'LOGOUT':
-      return 'Cierre manual';
-    case 'IDLE_TIMEOUT':
-      return 'Inactividad (30 min)';
-    case 'ABSOLUTE_TIMEOUT':
-      return 'Fin de turno (8 h)';
-    case 'ADMIN_REVOKED':
-      return 'Revocada';
-    case 'PASSWORD_CHANGED':
-      return 'Cambio de clave';
-    case 'USER_DISABLED':
-      return 'Usuario inactivo';
-    case 'TOKEN_REUSE':
-      return 'Alerta seguridad';
-    default:
-      return 'Expirada';
-  }
-}
+import { extractApiError, isCanceledError } from '../core/utils/apiError';
+import {
+  formatDate,
+  formatTime,
+  formatRoleLabel,
+  formatRevokeReason,
+} from '../core/utils/formatters';
+import { LoadingState, Spinner } from '../components/LoadingState';
+import { PageHeader } from '../components/ui/PageHeader';
+import { AlertBanner } from '../components/ui/AlertBanner';
+import { StationSelect } from '../components/ui/StationSelect';
+import { EmptyState } from '../components/ui/EmptyState';
 
 export default function UsersModule() {
   const { isSuperAdmin, user: currentUser } = useAuth();
   const [users, setUsers] = useState<UserDTO[]>([]);
-  const [stations, setStations] = useState<StationDTO[]>([]);
+  const [stations, setStations] = useState<StationSummaryDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [revokingUserId, setRevokingUserId] = useState<string | null>(null);
+  const [revokingSessionId, setRevokingSessionId] = useState<string | null>(null);
 
   // Filtros (arrancan vacíos y sin hints)
   const [roleFilter, setRoleFilter] = useState('');
@@ -65,6 +51,7 @@ export default function UsersModule() {
   const [expandedUserId, setExpandedUserId] = useState<string | null>(null);
   const [sessionsByUser, setSessionsByUser] = useState<Record<string, UserSessionDTO[]>>({});
   const [loadingSessionsFor, setLoadingSessionsFor] = useState<string | null>(null);
+  const sessionsAbortRef = useRef<AbortController | null>(null);
 
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -78,39 +65,53 @@ export default function UsersModule() {
     active: true,
   });
 
-  const loadData = async () => {
-    try {
-      setLoading(true);
-      const [uList, stList] = await Promise.all([
-        UserService.getUsers(),
-        StationService.getStations(),
-      ]);
-      setUsers(uList);
-      setStations(stList);
-      setError(null);
-    } catch (err) {
-      console.error(err);
-      setError('Error cargando usuarios y estaciones');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    void loadData();
+    let active = true;
+    const init = async () => {
+      try {
+        setLoading(true);
+        const [uList, stList] = await Promise.all([
+          UserService.getUsers(),
+          StationService.getStationsSummary(),
+        ]);
+        if (!active) return;
+        setUsers(uList);
+        setStations(stList);
+        setError(null);
+      } catch (err: unknown) {
+        if (active) setError(extractApiError(err, 'Error cargando usuarios y estaciones.'));
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void init();
+    return () => {
+      active = false;
+      sessionsAbortRef.current?.abort();
+    };
   }, []);
 
-  const loadUserSessions = async (userId: string) => {
+  const loadUserSessions = useCallback(async (userId: string) => {
+    sessionsAbortRef.current?.abort();
+    const controller = new AbortController();
+    sessionsAbortRef.current = controller;
+
     try {
       setLoadingSessionsFor(userId);
-      const list = await UserService.getUserSessions(userId);
-      setSessionsByUser((prev) => ({ ...prev, [userId]: list }));
-    } catch {
-      setError('No se pudo cargar el historial de sesiones del usuario.');
+      const list = await UserService.getUserSessions(userId, controller.signal);
+      if (!controller.signal.aborted) {
+        setSessionsByUser((prev) => ({ ...prev, [userId]: list }));
+      }
+    } catch (err: unknown) {
+      if (!isCanceledError(err) && !controller.signal.aborted) {
+        setError(extractApiError(err, 'No se pudo cargar el historial de sesiones del usuario.'));
+      }
     } finally {
-      setLoadingSessionsFor(null);
+      if (!controller.signal.aborted) {
+        setLoadingSessionsFor((curr) => (curr === userId ? null : curr));
+      }
     }
-  };
+  }, []);
 
   const toggleExpandUser = (userId: string) => {
     if (expandedUserId === userId) {
@@ -129,11 +130,15 @@ export default function UsersModule() {
     });
   }, [users, roleFilter, stationFilter]);
 
-  const totalActiveUsers = useMemo(() => users.filter((u) => u.active).length, [users]);
-  const totalActiveSessions = useMemo(
-    () => users.reduce((acc, u) => acc + (u.activeSessionsCount || 0), 0),
-    [users]
-  );
+  const { totalActiveUsers, totalActiveSessions } = useMemo(() => {
+    let activeCount = 0;
+    let sessionCount = 0;
+    for (const u of users) {
+      if (u.active) activeCount += 1;
+      sessionCount += u.activeSessionsCount || 0;
+    }
+    return { totalActiveUsers: activeCount, totalActiveSessions: sessionCount };
+  }, [users]);
 
   const openNew = () => {
     setEditingId(null);
@@ -168,7 +173,10 @@ export default function UsersModule() {
     setShowForm(true);
   };
 
-  const handleSave = async () => {
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (saving) return;
+
     setError(null);
     setNotice(null);
     if (!form.fullName.trim()) {
@@ -194,17 +202,33 @@ export default function UsersModule() {
     }
 
     try {
+      setSaving(true);
       if (editingId) {
-        await UserService.updateUser(editingId, {
+        const updated = await UserService.updateUser(editingId, {
           fullName: form.fullName.trim(),
           password: form.password.trim() ? form.password : undefined,
           role: effectiveRole,
           stationId: editingTargetIsSuper || effectiveRole === 'ADMIN' ? null : form.stationId,
           active: form.active,
         });
+        setUsers((prev) =>
+          prev.map((u) =>
+            u.id === editingId
+              ? {
+                  ...u,
+                  ...updated,
+                  activeSessionsCount:
+                    updated.activeSessionsCount ?? (updated.active ? u.activeSessionsCount : 0),
+                }
+              : u
+          )
+        );
         setNotice('Usuario actualizado correctamente.');
+        if (expandedUserId === editingId && (!form.active || form.password.trim())) {
+          void loadUserSessions(editingId);
+        }
       } else {
-        await UserService.createUser({
+        const created = await UserService.createUser({
           username: form.username.trim(),
           fullName: form.fullName.trim(),
           password: form.password,
@@ -212,89 +236,121 @@ export default function UsersModule() {
           stationId: effectiveRole === 'ADMIN' ? null : form.stationId,
           active: form.active,
         });
+        setUsers((prev) => [{ ...created, activeSessionsCount: 0 }, ...prev]);
         setNotice('Usuario creado correctamente.');
       }
       setShowForm(false);
-      await loadData();
-      if (expandedUserId) {
-        void loadUserSessions(expandedUserId);
-      }
     } catch (err: unknown) {
-      const apiErr = err as { response?: { data?: { error?: string } } };
-      setError(apiErr.response?.data?.error || 'Error guardando usuario');
+      setError(extractApiError(err, 'Error guardando usuario.'));
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleDelete = async (u: UserDTO) => {
+    if (deletingId) return;
     if (!window.confirm(`¿Eliminar el usuario "${u.username}"?`)) return;
+    setError(null);
+    setNotice(null);
+    setDeletingId(u.id);
     try {
-      setError(null);
-      setNotice(null);
       await UserService.deleteUser(u.id);
+      setUsers((prev) => prev.filter((item) => item.id !== u.id));
       if (expandedUserId === u.id) setExpandedUserId(null);
-      await loadData();
       setNotice(`Usuario ${u.username} eliminado.`);
     } catch (err: unknown) {
-      const apiErr = err as { response?: { data?: { error?: string } } };
-      setError(apiErr.response?.data?.error || 'No se pudo eliminar el usuario');
+      setError(extractApiError(err, 'No se pudo eliminar el usuario.'));
+    } finally {
+      setDeletingId(null);
     }
   };
 
   const handleRevokeAll = async (u: UserDTO) => {
+    if (revokingUserId) return;
     if (!window.confirm(`¿Cerrar todas las sesiones activas de "${u.username}"?`)) return;
+    setError(null);
+    setNotice(null);
+    setRevokingUserId(u.id);
     try {
-      setError(null);
       const count = await UserService.revokeAllSessions(u.id);
+      setUsers((prev) =>
+        prev.map((item) => (item.id === u.id ? { ...item, activeSessionsCount: 0 } : item))
+      );
+      setSessionsByUser((prev) => {
+        const existing = prev[u.id];
+        if (!existing) return prev;
+        return {
+          ...prev,
+          [u.id]: existing.map((s) =>
+            s.isActive
+              ? { ...s, isActive: false, status: 'REVOCADA', revokeReason: 'ADMIN_REVOKED' }
+              : s
+          ),
+        };
+      });
       setNotice(
         count > 0
           ? `Se cerraron ${count} sesión(es) activa(s) de ${u.username}.`
           : `${u.username} no tenía sesiones activas.`
       );
-      await loadData();
-      if (expandedUserId === u.id) {
-        await loadUserSessions(u.id);
-      }
     } catch (err: unknown) {
-      const apiErr = err as { response?: { data?: { error?: string } } };
-      setError(apiErr.response?.data?.error || 'No se pudieron cerrar las sesiones');
+      setError(extractApiError(err, 'No se pudieron cerrar las sesiones.'));
+    } finally {
+      setRevokingUserId(null);
     }
   };
 
   const handleRevokeSingle = async (userId: string, sessionId: string) => {
+    if (revokingSessionId) return;
+    setError(null);
+    setNotice(null);
+    setRevokingSessionId(sessionId);
     try {
-      setError(null);
       await UserService.revokeSingleSession(userId, sessionId);
+      setSessionsByUser((prev) => ({
+        ...prev,
+        [userId]: (prev[userId] ?? []).map((s) =>
+          s.id === sessionId
+            ? { ...s, isActive: false, status: 'REVOCADA', revokeReason: 'ADMIN_REVOKED' }
+            : s
+        ),
+      }));
+      setUsers((prev) =>
+        prev.map((item) =>
+          item.id === userId
+            ? { ...item, activeSessionsCount: Math.max(0, (item.activeSessionsCount || 0) - 1) }
+            : item
+        )
+      );
       setNotice('Sesión revocada correctamente.');
-      await Promise.all([loadData(), loadUserSessions(userId)]);
     } catch (err: unknown) {
-      const apiErr = err as { response?: { data?: { error?: string } } };
-      setError(apiErr.response?.data?.error || 'No se pudo revocar la sesión');
+      setError(extractApiError(err, 'No se pudo revocar la sesión.'));
+    } finally {
+      setRevokingSessionId(null);
     }
   };
 
+  const hasActiveFilters = Boolean(roleFilter || stationFilter);
+
   return (
     <div className="w-full max-w-7xl mx-auto space-y-5 py-4 px-2 sm:px-4 font-sans overflow-hidden">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-[var(--color-border)] gap-3">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-accent)]">
-            <Users className="w-5 h-5 text-[var(--color-accent)] stroke-[1.8px]" />
-          </div>
-          <h1 className="text-xl sm:text-2xl font-sans font-semibold text-[var(--color-text-primary)] tracking-tight">
-            Usuarios
-          </h1>
-        </div>
+      <PageHeader
+        title="Usuarios"
+        icon={Users}
+        count={users.length}
+        actions={
+          <button
+            type="button"
+            onClick={openNew}
+            className="flex items-center justify-center gap-1.5 px-4 py-2 min-h-[40px] text-xs font-semibold bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] rounded-md cursor-pointer w-full sm:w-auto"
+          >
+            <Plus className="w-4 h-4" />
+            {isSuperAdmin ? 'Nuevo Usuario' : 'Nuevo Operador'}
+          </button>
+        }
+      />
 
-        <button
-          type="button"
-          onClick={openNew}
-          className="flex items-center justify-center gap-1.5 px-4 py-2 min-h-[40px] text-xs font-semibold bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] rounded-md cursor-pointer w-full sm:w-auto"
-        >
-          <Plus className="w-4 h-4" />
-          {isSuperAdmin ? 'Nuevo Usuario' : 'Nuevo Operador'}
-        </button>
-      </div>
-
-      {/* Barra de estado compacta (~40px) */}
+      {/* Barra de estado compacta (~42px) */}
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 min-h-[42px] rounded-md border border-[var(--color-border)] bg-[var(--color-surface)]">
         <div className="flex items-center gap-2.5 min-w-0">
           <Monitor className="w-4 h-4 text-[var(--color-accent)] shrink-0" />
@@ -307,25 +363,21 @@ export default function UsersModule() {
         </span>
       </div>
 
-      {error && (
-        <div className="p-3 bg-[var(--color-alert-red-bg)] border border-[var(--color-alert-red-border)] text-[var(--color-alert-red-text)] rounded-md flex items-center gap-2 text-xs font-bold">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {notice && (
-        <div className="p-3 bg-[var(--color-alert-green-bg)] border border-[var(--color-alert-green-border)] text-[var(--color-alert-green-text)] rounded-md flex items-center gap-2 text-xs font-bold">
-          <Check className="w-4 h-4 shrink-0" />
-          <span>{notice}</span>
-        </div>
-      )}
+      {error && <AlertBanner variant="error" message={error} />}
+      {notice && <AlertBanner variant="success" message={notice} />}
 
       {showForm && (
-        <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg p-5 space-y-4">
+        <form
+          onSubmit={handleSave}
+          className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg p-5 space-y-4"
+        >
           <div className="flex items-center justify-between pb-3 border-b border-[var(--color-border)]">
             <h2 className="text-sm font-semibold text-[var(--color-text-primary)]">
-              {editingId ? 'Editar Usuario' : isSuperAdmin ? 'Registrar Usuario' : 'Registrar Operador'}
+              {editingId
+                ? 'Editar Usuario'
+                : isSuperAdmin
+                ? 'Registrar Usuario'
+                : 'Registrar Operador'}
             </h2>
             <button
               type="button"
@@ -344,9 +396,10 @@ export default function UsersModule() {
                 </label>
                 <input
                   type="text"
+                  autoFocus
                   value={form.username}
                   onChange={(e) => setForm((p) => ({ ...p, username: e.target.value }))}
-                  className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded"
+                  className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded focus:outline-none focus:border-[var(--color-accent)]"
                 />
               </div>
             )}
@@ -357,9 +410,10 @@ export default function UsersModule() {
               </label>
               <input
                 type="text"
+                autoFocus={Boolean(editingId)}
                 value={form.fullName}
                 onChange={(e) => setForm((p) => ({ ...p, fullName: e.target.value }))}
-                className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded"
+                className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded focus:outline-none focus:border-[var(--color-accent)]"
               />
             </div>
 
@@ -371,7 +425,7 @@ export default function UsersModule() {
                 type="password"
                 value={form.password}
                 onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
-                className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded"
+                className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-canvas)] rounded focus:outline-none focus:border-[var(--color-accent)]"
               />
             </div>
 
@@ -385,7 +439,7 @@ export default function UsersModule() {
                   onChange={(e) =>
                     setForm((p) => ({ ...p, role: e.target.value as '' | 'ADMIN' | 'OPERATOR' }))
                   }
-                  className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded"
+                  className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded focus:outline-none focus:border-[var(--color-accent)]"
                 >
                   <option value="" className="bg-white dark:bg-[#18181b]" />
                   <option value="OPERATOR" className="bg-white dark:bg-[#18181b]">
@@ -399,23 +453,13 @@ export default function UsersModule() {
             )}
 
             {!editingTargetIsSuper && (!isSuperAdmin || form.role === 'OPERATOR') && (
-              <div>
-                <label className="block text-[11px] font-bold uppercase text-[var(--color-text-secondary)] mb-1">
-                  Estación Asignada *
-                </label>
-                <select
-                  value={form.stationId}
-                  onChange={(e) => setForm((p) => ({ ...p, stationId: e.target.value }))}
-                  className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] rounded"
-                >
-                  <option value="" className="bg-white dark:bg-[#18181b]" />
-                  {stations.map((st) => (
-                    <option key={st.id} value={st.id} className="bg-white dark:bg-[#18181b]">
-                      {st.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <StationSelect
+                label="Estación Asignada"
+                required
+                value={form.stationId}
+                onChange={(val) => setForm((p) => ({ ...p, stationId: val }))}
+                stations={stations}
+              />
             )}
 
             {!editingTargetIsSuper && (
@@ -437,24 +481,24 @@ export default function UsersModule() {
             <button
               type="button"
               onClick={() => setShowForm(false)}
-              className="px-4 py-2 text-xs font-semibold border border-[var(--color-border)] bg-[var(--color-surface)] rounded cursor-pointer w-full sm:w-auto"
+              className="px-4 py-2 min-h-[40px] text-xs font-semibold border border-[var(--color-border)] bg-[var(--color-surface)] rounded cursor-pointer w-full sm:w-auto"
             >
               Cancelar
             </button>
             <button
-              type="button"
-              onClick={() => void handleSave()}
-              className="flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[var(--color-accent)] text-white rounded cursor-pointer w-full sm:w-auto"
+              type="submit"
+              disabled={saving}
+              className="flex items-center justify-center gap-1.5 px-4 py-2 min-h-[40px] text-xs font-semibold bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] rounded cursor-pointer w-full sm:w-auto disabled:opacity-50"
             >
-              <Check className="w-4 h-4" />
-              Guardar Usuario
+              {saving ? <Spinner size="xs" /> : <Check className="w-4 h-4" />}
+              {saving ? 'Guardando...' : 'Guardar Usuario'}
             </button>
           </div>
-        </div>
+        </form>
       )}
 
       {/* Filtros (sin defaults ni hints) */}
-      <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
         {isSuperAdmin && (
           <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-secondary)] mb-1.5">
@@ -479,23 +523,27 @@ export default function UsersModule() {
           </div>
         )}
 
-        <div>
-          <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-secondary)] mb-1.5">
-            Estación
-          </label>
-          <select
-            value={stationFilter}
-            onChange={(e) => setStationFilter(e.target.value)}
-            className="w-full h-10 px-3 text-xs border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] rounded focus:outline-none focus:border-[var(--color-accent)]"
-          >
-            <option value="" className="bg-white dark:bg-[#18181b]" />
-            {stations.map((st) => (
-              <option key={st.id} value={st.id} className="bg-white dark:bg-[#18181b]">
-                {st.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <StationSelect
+          label="Estación"
+          value={stationFilter}
+          onChange={setStationFilter}
+          stations={stations}
+        />
+
+        {hasActiveFilters && (
+          <div>
+            <button
+              type="button"
+              onClick={() => {
+                setRoleFilter('');
+                setStationFilter('');
+              }}
+              className="h-10 px-3 text-xs font-semibold border border-[var(--color-border)] bg-[var(--color-canvas)] text-[var(--color-accent)] hover:bg-[var(--color-surface-hover)] rounded cursor-pointer w-full sm:w-auto"
+            >
+              Limpiar filtros
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg overflow-hidden">
@@ -504,9 +552,11 @@ export default function UsersModule() {
             <LoadingState variant="inline" label="Cargando usuarios..." />
           </div>
         ) : filteredUsers.length === 0 ? (
-          <div className="py-12 text-center text-xs font-mono text-[var(--color-text-secondary)]">
-            No hay usuarios para este filtro.
-          </div>
+          <EmptyState
+            dashed={false}
+            message="No hay usuarios para este filtro."
+            className="border-0 rounded-none"
+          />
         ) : (
           <div className="overflow-x-auto w-full">
             <table className="w-full text-left border-collapse text-xs">
@@ -529,9 +579,8 @@ export default function UsersModule() {
                   const isExpanded = expandedUserId === u.id;
                   const userSessions = sessionsByUser[u.id] ?? [];
                   const isLoadingSess = loadingSessionsFor === u.id;
-                  const lastLoginText = u.lastLoginAt
-                    ? new Date(u.lastLoginAt).toLocaleDateString()
-                    : '—';
+                  const isRevokingAll = revokingUserId === u.id;
+                  const isDeletingThis = deletingId === u.id;
 
                   return (
                     <Fragment key={u.id}>
@@ -583,7 +632,7 @@ export default function UsersModule() {
                           </span>
                         </td>
                         <td className="py-3 px-4 font-mono text-[var(--color-text-secondary)] whitespace-nowrap tabular-nums">
-                          {lastLoginText}
+                          {formatDate(u.lastLoginAt)}
                         </td>
                         <td
                           className="py-3 px-4 text-right whitespace-nowrap"
@@ -605,11 +654,16 @@ export default function UsersModule() {
                             {u.activeSessionsCount > 0 && u.id !== currentUser?.id && (
                               <button
                                 type="button"
+                                disabled={revokingUserId !== null}
                                 onClick={() => void handleRevokeAll(u)}
-                                className="p-1.5 rounded text-[var(--color-alert-yellow-text)] hover:bg-[var(--color-alert-yellow-bg)] cursor-pointer"
+                                className="p-1.5 rounded text-[var(--color-alert-yellow-text)] hover:bg-[var(--color-alert-yellow-bg)] cursor-pointer disabled:opacity-50"
                                 title="Cerrar sesiones activas"
                               >
-                                <LogOut className="w-3.5 h-3.5" />
+                                {isRevokingAll ? (
+                                  <Spinner size="xs" />
+                                ) : (
+                                  <LogOut className="w-3.5 h-3.5" />
+                                )}
                               </button>
                             )}
                             <button
@@ -623,11 +677,16 @@ export default function UsersModule() {
                             {!isSuper && u.id !== currentUser?.id && (
                               <button
                                 type="button"
+                                disabled={deletingId !== null}
                                 onClick={() => void handleDelete(u)}
-                                className="p-1.5 text-[var(--color-alert-red-text)] cursor-pointer"
+                                className="p-1.5 text-[var(--color-alert-red-text)] cursor-pointer disabled:opacity-50"
                                 title="Eliminar Usuario"
                               >
-                                <Trash2 className="w-3.5 h-3.5" />
+                                {isDeletingThis ? (
+                                  <Spinner size="xs" />
+                                ) : (
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                )}
                               </button>
                             )}
                           </div>
@@ -640,40 +699,40 @@ export default function UsersModule() {
                             <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-md overflow-hidden space-y-3 p-4">
                               <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--color-border)] text-xs">
                                 <div className="flex flex-wrap items-center gap-4 font-mono text-[11px] text-[var(--color-text-secondary)] tabular-nums">
-                                  <span>
-                                    Creado: {new Date(u.createdAt).toLocaleDateString()}
-                                  </span>
+                                  <span>Creado: {formatDate(u.createdAt)}</span>
                                   <span>
                                     Cambio de clave:{' '}
                                     {u.passwordUpdatedAt
-                                      ? new Date(u.passwordUpdatedAt).toLocaleDateString()
+                                      ? formatDate(u.passwordUpdatedAt)
                                       : 'Sin registrar'}
                                   </span>
-                                  <span>
-                                    Última actividad:{' '}
-                                    {u.lastActivityAt
-                                      ? new Date(u.lastActivityAt).toLocaleTimeString([], {
-                                          hour: '2-digit',
-                                          minute: '2-digit',
-                                        })
-                                      : '—'}
-                                  </span>
+                                  <span>Última actividad: {formatTime(u.lastActivityAt)}</span>
                                 </div>
                                 {u.activeSessionsCount > 0 && u.id !== currentUser?.id && (
                                   <button
                                     type="button"
+                                    disabled={revokingUserId !== null}
                                     onClick={() => void handleRevokeAll(u)}
-                                    className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold rounded border border-[var(--color-alert-red-border)] bg-[var(--color-alert-red-bg)] text-[var(--color-alert-red-text)] cursor-pointer"
+                                    className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold rounded border border-[var(--color-alert-red-border)] bg-[var(--color-alert-red-bg)] text-[var(--color-alert-red-text)] cursor-pointer disabled:opacity-50"
                                   >
-                                    <LogOut className="w-3.5 h-3.5" />
-                                    Cerrar todas las sesiones
+                                    {isRevokingAll ? (
+                                      <Spinner size="xs" />
+                                    ) : (
+                                      <LogOut className="w-3.5 h-3.5" />
+                                    )}
+                                    {isRevokingAll
+                                      ? 'Cerrando...'
+                                      : 'Cerrar todas las sesiones'}
                                   </button>
                                 )}
                               </div>
 
                               {isLoadingSess ? (
                                 <div className="py-5 flex justify-center">
-                                  <LoadingState variant="inline" label="Cargando historial de sesiones..." />
+                                  <LoadingState
+                                    variant="inline"
+                                    label="Cargando historial de sesiones..."
+                                  />
                                 </div>
                               ) : userSessions.length === 0 ? (
                                 <div className="py-4 text-center text-xs font-mono text-[var(--color-text-secondary)]">
@@ -694,10 +753,9 @@ export default function UsersModule() {
                                         <th className="py-2 px-3 font-bold text-right">Acción</th>
                                       </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-[var(--color-border)] font-mono">
+                                    <tbody className="divide-y divide-[var(--color-border)] font-mono tabular-nums">
                                       {userSessions.map((s) => {
-                                        const created = new Date(s.createdAt);
-                                        const lastAct = new Date(s.lastActivityAt);
+                                        const isRevokingThis = revokingSessionId === s.id;
                                         return (
                                           <tr key={s.id}>
                                             <td className="py-2 px-3 font-sans whitespace-nowrap">
@@ -715,20 +773,14 @@ export default function UsersModule() {
                                                   : 'Revocada'}
                                               </span>
                                             </td>
-                                            <td className="py-2 px-3 text-[var(--color-text-primary)] whitespace-nowrap tabular-nums">
-                                              {created.toLocaleDateString()}
+                                            <td className="py-2 px-3 text-[var(--color-text-primary)] whitespace-nowrap">
+                                              {formatDate(s.createdAt)}
                                             </td>
-                                            <td className="py-2 px-3 text-[var(--color-text-secondary)] whitespace-nowrap tabular-nums">
-                                              {created.toLocaleTimeString([], {
-                                                hour: '2-digit',
-                                                minute: '2-digit',
-                                              })}
+                                            <td className="py-2 px-3 text-[var(--color-text-secondary)] whitespace-nowrap">
+                                              {formatTime(s.createdAt)}
                                             </td>
-                                            <td className="py-2 px-3 text-[var(--color-text-secondary)] whitespace-nowrap tabular-nums">
-                                              {lastAct.toLocaleTimeString([], {
-                                                hour: '2-digit',
-                                                minute: '2-digit',
-                                              })}
+                                            <td className="py-2 px-3 text-[var(--color-text-secondary)] whitespace-nowrap">
+                                              {formatTime(s.lastActivityAt)}
                                             </td>
                                             <td className="py-2 px-3 font-sans text-[var(--color-text-primary)] whitespace-nowrap">
                                               {s.deviceLabel || 'Desconocido'}
@@ -737,16 +789,24 @@ export default function UsersModule() {
                                               {s.ipAddress || '—'}
                                             </td>
                                             <td className="py-2 px-3 font-sans text-[var(--color-text-secondary)] whitespace-nowrap">
-                                              {formatRevokeReason(s.revokeReason, s.isActive)}
+                                              {s.isActive
+                                                ? 'En curso'
+                                                : formatRevokeReason(s.revokeReason)}
                                             </td>
                                             <td className="py-2 px-3 text-right font-sans whitespace-nowrap">
                                               {s.isActive ? (
                                                 <button
                                                   type="button"
-                                                  onClick={() => void handleRevokeSingle(u.id, s.id)}
-                                                  className="px-2.5 py-1 text-[11px] font-semibold rounded border border-[var(--color-alert-red-border)] bg-[var(--color-alert-red-bg)] text-[var(--color-alert-red-text)] cursor-pointer"
+                                                  disabled={revokingSessionId !== null}
+                                                  onClick={() =>
+                                                    void handleRevokeSingle(u.id, s.id)
+                                                  }
+                                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded border border-[var(--color-alert-red-border)] bg-[var(--color-alert-red-bg)] text-[var(--color-alert-red-text)] cursor-pointer disabled:opacity-50"
                                                 >
-                                                  Revocar
+                                                  {isRevokingThis && <Spinner size="xs" />}
+                                                  <span>
+                                                    {isRevokingThis ? 'Revocando...' : 'Revocar'}
+                                                  </span>
                                                 </button>
                                               ) : (
                                                 '—'

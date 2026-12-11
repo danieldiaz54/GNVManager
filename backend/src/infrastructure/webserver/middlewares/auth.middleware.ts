@@ -113,10 +113,23 @@ export const requireAuth = async (
       });
       return;
     }
-    res.status(401).json({
+    if (
+      err instanceof jwt.JsonWebTokenError ||
+      err instanceof jwt.TokenExpiredError ||
+      err instanceof jwt.NotBeforeError
+    ) {
+      res.status(401).json({
+        success: false,
+        error: 'Token inválido o expirado.',
+        code: 'TOKEN_EXPIRED',
+      });
+      return;
+    }
+    console.error('[AuthMiddleware] Error inesperado validando sesión:', err);
+    res.status(503).json({
       success: false,
-      error: 'Token inválido o expirado.',
-      code: 'TOKEN_EXPIRED',
+      error: 'Servicio temporalmente no disponible al validar la sesión.',
+      code: 'AUTH_SERVICE_UNAVAILABLE',
     });
   }
 };

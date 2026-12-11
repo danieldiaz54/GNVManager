@@ -5,6 +5,7 @@ interface CacheEntry<T> {
 
 const cacheStore = new Map<string, CacheEntry<unknown>>();
 const inflightStore = new Map<string, Promise<unknown>>();
+let globalEpoch = 0;
 
 export const DEFAULT_CATALOG_TTL_MS = 60 * 1000; // 60 segundos
 
@@ -12,7 +13,8 @@ export async function cachedFetch<T>(
   key: string,
   fetcher: () => Promise<T>,
   ttlMs = DEFAULT_CATALOG_TTL_MS,
-  forceRefresh = false
+  forceRefresh = false,
+  skipInflightShare = false
 ): Promise<T> {
   const now = Date.now();
   if (!forceRefresh) {
@@ -20,34 +22,51 @@ export async function cachedFetch<T>(
     if (existing && existing.expiresAt > now) {
       return existing.data as T;
     }
-    const pending = inflightStore.get(key);
-    if (pending) {
-      return pending as Promise<T>;
+    if (!skipInflightShare) {
+      const pending = inflightStore.get(key);
+      if (pending) {
+        return pending as Promise<T>;
+      }
     }
   }
 
+  const startEpoch = globalEpoch;
   const promise = fetcher()
     .then((data) => {
-      cacheStore.set(key, { data, expiresAt: Date.now() + ttlMs });
+      // Protege contra race condition: si hubo una mutación/invalidación mientras el GET viajaba, no escribir datos obsoletos
+      if (startEpoch === globalEpoch) {
+        cacheStore.set(key, { data, expiresAt: Date.now() + ttlMs });
+      }
       return data;
     })
     .finally(() => {
-      inflightStore.delete(key);
+      if (!skipInflightShare && inflightStore.get(key) === promise) {
+        inflightStore.delete(key);
+      }
     });
 
-  inflightStore.set(key, promise);
+  if (!skipInflightShare) {
+    inflightStore.set(key, promise);
+  }
   return promise;
 }
 
 export function invalidateApiCache(prefix: string): void {
-  for (const key of cacheStore.keys()) {
+  globalEpoch += 1;
+  for (const key of Array.from(cacheStore.keys())) {
     if (key === prefix || key.startsWith(`${prefix}:`)) {
       cacheStore.delete(key);
+    }
+  }
+  for (const key of Array.from(inflightStore.keys())) {
+    if (key === prefix || key.startsWith(`${prefix}:`)) {
+      inflightStore.delete(key);
     }
   }
 }
 
 export function clearApiCache(): void {
+  globalEpoch += 1;
   cacheStore.clear();
   inflightStore.clear();
 }

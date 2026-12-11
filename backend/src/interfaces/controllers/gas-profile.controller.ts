@@ -1,10 +1,17 @@
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { invalidateGasProfileCache, prisma } from './helpers';
+import { AppHttpError } from '../../domain/exceptions/AppHttpError';
+import {
+  getParamId,
+  handleControllerError,
+  invalidateGasProfileCache,
+  parseBoundedLimit,
+  prisma,
+} from './helpers';
 
 const gasProfileSchema = z.object({
-  name: z.string().min(1),
-  reportDate: z.string().optional().nullable().transform(str => str ? new Date(str) : null),
+  name: z.string().trim().min(1),
+  reportDate: z.string().optional().nullable().transform((str) => (str ? new Date(str) : null)),
   reportNumber: z.string().optional().nullable(),
   methanePercentage: z.number().min(0).max(100).optional().nullable(),
   ethanePercentage: z.number().min(0).max(100).optional().nullable(),
@@ -26,118 +33,110 @@ const gasProfileSchema = z.object({
   criticalTemperature: z.number().positive(),
 });
 
-const getParamId = (req: Request): string | null => {
-  const raw = req.params.id;
-  if (typeof raw === 'string' && raw.length > 0) return raw;
-  if (Array.isArray(raw) && typeof raw[0] === 'string' && raw[0].length > 0) return raw[0];
-  return null;
-};
-
 export const gasProfileController = {
   async getProfiles(req: Request, res: Response): Promise<void> {
     try {
+      const take = parseBoundedLimit(req.query.limit, 100, 300);
+      const summaryOnly = req.query.summary === 'true';
+
+      if (summaryOnly) {
+        const profiles = await prisma.gasProfile.findMany({
+          take,
+          orderBy: { name: 'asc' },
+          select: {
+            id: true,
+            name: true,
+            molarMass: true,
+            criticalPressure: true,
+            criticalTemperature: true,
+            compressibilityFactor: true,
+          },
+        });
+        res.status(200).json(profiles);
+        return;
+      }
+
       const profiles = await prisma.gasProfile.findMany({
-        orderBy: { name: 'asc' }
+        take,
+        orderBy: { name: 'asc' },
       });
       res.status(200).json(profiles);
     } catch (error) {
-      console.error(error);
-      res.status(500).json({ error: 'Internal server error while fetching gas profiles' });
+      handleControllerError(res, error, 'Error interno consultando fuentes de gas');
     }
   },
 
   async getProfileById(req: Request, res: Response): Promise<void> {
     try {
       const id = getParamId(req);
-      if (!id) {
-        res.status(400).json({ error: 'ID inválido' });
-        return;
-      }
+      if (!id) throw new AppHttpError('ID inválido', 400);
+
       const profile = await prisma.gasProfile.findUnique({ where: { id } });
-      if (!profile) {
-        res.status(404).json({ error: 'Perfil no encontrado' });
-        return;
-      }
+      if (!profile) throw new AppHttpError('Perfil no encontrado', 404);
+
       res.status(200).json(profile);
     } catch (error) {
-      console.error(error);
-      res.status(500).json({ error: 'Error interno obteniendo perfil' });
+      handleControllerError(res, error, 'Error interno obteniendo perfil');
     }
   },
 
   async createProfile(req: Request, res: Response): Promise<void> {
     try {
       const data = gasProfileSchema.parse(req.body);
-      
-      const existing = await prisma.gasProfile.findUnique({ where: { name: data.name } });
-      if (existing) {
-        res.status(400).json({ error: 'Ya existe un perfil con este nombre' });
-        return;
-      }
+
+      const existing = await prisma.gasProfile.findUnique({
+        where: { name: data.name },
+        select: { id: true },
+      });
+      if (existing) throw new AppHttpError('Ya existe un perfil con este nombre', 400);
 
       const newProfile = await prisma.gasProfile.create({ data });
       invalidateGasProfileCache(newProfile.id);
       res.status(201).json(newProfile);
     } catch (error) {
-      if (error instanceof z.ZodError) {
-        res.status(400).json({ error: 'Datos inválidos', details: error.issues });
-        return;
-      }
-      console.error(error);
-      res.status(500).json({ error: 'Error interno creando perfil' });
+      handleControllerError(res, error, 'Error interno creando perfil');
     }
   },
 
   async updateProfile(req: Request, res: Response): Promise<void> {
     try {
       const id = getParamId(req);
-      if (!id) {
-        res.status(400).json({ error: 'ID inválido' });
-        return;
-      }
-      const data = gasProfileSchema.parse(req.body);
+      if (!id) throw new AppHttpError('ID inválido', 400);
 
-      const existing = await prisma.gasProfile.findUnique({ where: { id } });
-      if (!existing) {
-        res.status(404).json({ error: 'Perfil no encontrado' });
-        return;
-      }
+      const data = gasProfileSchema.parse(req.body);
+      const existing = await prisma.gasProfile.findUnique({
+        where: { id },
+        select: { id: true },
+      });
+      if (!existing) throw new AppHttpError('Perfil no encontrado', 404);
 
       const updated = await prisma.gasProfile.update({
         where: { id },
-        data
+        data,
       });
       invalidateGasProfileCache(id);
       res.status(200).json(updated);
     } catch (error) {
-      if (error instanceof z.ZodError) {
-        res.status(400).json({ error: 'Datos inválidos', details: error.issues });
-        return;
-      }
-      console.error(error);
-      res.status(500).json({ error: 'Error interno actualizando perfil' });
+      handleControllerError(res, error, 'Error interno actualizando perfil');
     }
   },
 
   async deleteProfile(req: Request, res: Response): Promise<void> {
     try {
       const id = getParamId(req);
-      if (!id) {
-        res.status(400).json({ error: 'ID inválido' });
-        return;
-      }
-      const existing = await prisma.gasProfile.findUnique({ where: { id } });
-      if (!existing) {
-        res.status(404).json({ error: 'Perfil no encontrado' });
-        return;
-      }
+      if (!id) throw new AppHttpError('ID inválido', 400);
+
+      const existing = await prisma.gasProfile.findUnique({
+        where: { id },
+        select: { id: true },
+      });
+      if (!existing) throw new AppHttpError('Perfil no encontrado', 404);
 
       await prisma.gasProfile.delete({ where: { id } });
       invalidateGasProfileCache(id);
       res.status(204).send();
     } catch (error) {
-      console.error(error);
-      res.status(500).json({ error: 'Error interno eliminando perfil' });
+      handleControllerError(res, error, 'Error interno eliminando perfil');
     }
-  }
+  },
 };

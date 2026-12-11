@@ -49,6 +49,8 @@ model ReconciliationRecord {
   // Eventos inmutables (Append-Only Ledger)
   events ReconciliationEvent[]
 
+  @@index([parentId, createdAt])
+  @@index([parentId, positionNumber])
   @@map("reconciliation_records")
 }
 
@@ -62,6 +64,7 @@ model ReconciliationEvent {
 
   record ReconciliationRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
 
+  @@index([recordId, createdAt])
   @@map("reconciliation_events")
 }
 
@@ -83,8 +86,9 @@ model User {
   station  Station?      @relation(fields: [stationId], references: [id], onDelete: SetNull)
   sessions UserSession[]
 
-  @@index([role])
+  @@index([role, username])
   @@index([stationId])
+  @@index([authProvider, externalId])
   @@map("users")
 }
 
@@ -105,8 +109,9 @@ model UserSession {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([userId])
+  @@index([userId, createdAt])
   @@index([userId, lastActivityAt])
+  @@index([userId, revokedAt, lastActivityAt])
   @@index([expiresAt])
   @@index([previousTokenHash])
   @@map("user_sessions")
@@ -188,6 +193,11 @@ model StorageModule {
 
   createdAt               DateTime @default(now())
 
+  stationBanks StationStorageBank[]
+  trailers     TrailerUnit[]
+
+  @@index([type, name])
+  @@index([createdAt])
   @@map("storage_modules")
 }
 
@@ -195,13 +205,9 @@ model StorageModule {
 model Station {
   id                     String   @id @default(uuid())
   name                   String   @unique
-  ceco                   String?
   city                   String
   stationType            String   @default("HIJA") // "MADRE" | "HIJA"
   atmosphericPressureBar Float    @default(1.01325)
-  defaultTempC           Float    @default(30.0)
-  dispenserDensity       Float    @default(0.703)
-  tolerancePercent       Float    @default(2.0)
   defaultGasProfileId    String?
   motherStationId        String?
   active                 Boolean  @default(true)
@@ -216,6 +222,9 @@ model Station {
   inventorySnapshots StationInventorySnapshot[]
   dailyBalances      StationDailyBalance[]
 
+  @@index([motherStationId])
+  @@index([defaultGasProfileId])
+  @@index([active, stationType, name])
   @@map("stations")
 }
 
@@ -232,9 +241,11 @@ model StationStorageBank {
   workingPressureBar     Float   @default(250.0)
   active                 Boolean @default(true)
 
-  station Station @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  station       Station        @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  storageModule StorageModule? @relation(fields: [storageModuleId], references: [id], onDelete: SetNull)
 
-  @@index([stationId])
+  @@index([stationId, active, displayOrder])
+  @@index([storageModuleId])
   @@map("station_storage_banks")
 }
 
@@ -252,8 +263,11 @@ model TrailerUnit {
   active                 Boolean  @default(true)
   createdAt              DateTime @default(now())
 
-  trips UatTrip[]
+  storageModule StorageModule? @relation(fields: [storageModuleId], references: [id], onDelete: SetNull)
+  trips         UatTrip[]
 
+  @@index([active, plate])
+  @@index([storageModuleId])
   @@map("trailer_units")
 }
 
@@ -266,7 +280,7 @@ model UatTrip {
   tractorPlate             String?
   driverName               String?
   gasProfileId             String?
-  status                   String    @default("ABIERTO") // "ABIERTO" | "CERRADO"
+  status                   String    @default("ABIERTO") // "ABIERTO" | "DESPACHADO" | "CERRADO"
   totalMeteredVolumeSm3    Float     @default(0)
   totalCalculatedLoadedSm3 Float     @default(0)
   totalUnloadedUatSm3      Float     @default(0)
@@ -283,8 +297,10 @@ model UatTrip {
   unloadingStops UatUnloadingStop[]
 
   @@index([startedAt])
-  @@index([status])
-  @@index([originStationId])
+  @@index([status, startedAt])
+  @@index([originStationId, startedAt])
+  @@index([trailerId, startedAt])
+  @@index([remisionNumber])
   @@map("uat_trips")
 }
 
@@ -311,7 +327,7 @@ model UatLoadingEvent {
 
   trip UatTrip @relation(fields: [tripId], references: [id], onDelete: Cascade)
 
-  @@index([tripId])
+  @@index([tripId, eventDate])
   @@map("uat_loading_events")
 }
 
@@ -341,8 +357,9 @@ model UatUnloadingStop {
   cylinderReadings UatStopCylinderReading[]
   bankReadings     UatStopBankReading[]
 
-  @@index([tripId])
-  @@index([stationId])
+  @@index([tripId, stopOrder])
+  @@index([stationId, tripId])
+  @@index([stationId, arrivalTime])
   @@map("uat_unloading_stops")
 }
 
@@ -357,7 +374,7 @@ model UatStopCylinderReading {
 
   stop UatUnloadingStop @relation(fields: [stopId], references: [id], onDelete: Cascade)
 
-  @@index([stopId])
+  @@index([stopId, cylinderNumber])
   @@map("uat_stop_cylinder_readings")
 }
 
@@ -374,6 +391,7 @@ model UatStopBankReading {
   stop UatUnloadingStop @relation(fields: [stopId], references: [id], onDelete: Cascade)
 
   @@index([stopId])
+  @@index([bankId])
   @@map("uat_stop_bank_readings")
 }
 
@@ -394,6 +412,7 @@ model StationInventorySnapshot {
   bankReadings StationSnapshotBankReading[]
 
   @@index([stationId, recordedAt])
+  @@index([stationId, snapshotType, recordedAt])
   @@map("station_inventory_snapshots")
 }
 
@@ -408,6 +427,8 @@ model StationSnapshotBankReading {
 
   snapshot StationInventorySnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
 
+  @@index([snapshotId])
+  @@index([bankId])
   @@map("station_snapshot_bank_readings")
 }
 
@@ -430,5 +451,6 @@ model StationDailyBalance {
   station Station @relation(fields: [stationId], references: [id], onDelete: Cascade)
 
   @@unique([stationId, balanceDate])
+  @@index([balanceDate, status])
   @@map("station_daily_balances")
 }

@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
-import { prisma } from '../../interfaces/controllers/helpers';
+import { prisma } from '../../infrastructure/database/prismaClient';
+import { TtlCache } from '../../infrastructure/cache/TtlCache';
 
 export type AppRole = 'SUPER_ADMIN' | 'ADMIN' | 'OPERATOR';
 
@@ -12,7 +13,7 @@ export const ABSOLUTE_TIMEOUT_MS = ABSOLUTE_TIMEOUT_HOURS * 60 * 60 * 1000; // 8
 export const REFRESH_COOKIE_NAME = 'gnv_refresh';
 
 const ACTIVITY_UPDATE_THROTTLE_MS = 30 * 1000; // Actualizar lastActivityAt máx cada 30s
-const SESSION_CACHE_TTL_MS = 15 * 1000; // Caché en memoria de 15s (invalidado al instante en revocación)
+const SESSION_CACHE_TTL_MS = 15 * 1000; // Caché acotada de 15s (invalidación inmediata en revocación)
 
 interface CachedActiveSession {
   userId: string;
@@ -20,13 +21,37 @@ interface CachedActiveSession {
   createdAtMs: number;
   lastActivityAtMs: number;
   expiresAtMs: number;
-  cachedUntilMs: number;
 }
 
-const activeSessionCache = new Map<string, CachedActiveSession>();
+// Índice secundario O(k) mantenido automáticamente sincronizado vía `onEvict` de TtlCache
+const userSessionIndex = new Map<string, Set<string>>();
 
-function isSessionCacheEnabled(): boolean {
-  return !process.env.VITEST;
+function untrackSessionIndex(sessionId: string, userId: string): void {
+  const set = userSessionIndex.get(userId);
+  if (!set) return;
+  set.delete(sessionId);
+  if (set.size === 0) {
+    userSessionIndex.delete(userId);
+  }
+}
+
+const activeSessionCache = new TtlCache<string, CachedActiveSession>({
+  ttlMs: SESSION_CACHE_TTL_MS,
+  maxEntries: 5000,
+  onEvict: (sessionId, entry) => {
+    untrackSessionIndex(sessionId, entry.userId);
+  },
+});
+
+function trackCachedSession(sessionId: string, entry: CachedActiveSession): void {
+  if (!activeSessionCache.isEnabled()) return;
+  activeSessionCache.set(sessionId, entry);
+  let set = userSessionIndex.get(entry.userId);
+  if (!set) {
+    set = new Set<string>();
+    userSessionIndex.set(entry.userId, set);
+  }
+  set.add(sessionId);
 }
 
 function invalidateSessionCacheById(sessionId: string): void {
@@ -34,8 +59,10 @@ function invalidateSessionCacheById(sessionId: string): void {
 }
 
 function invalidateSessionCacheByUser(userId: string, exceptSessionId?: string): void {
-  for (const [sid, entry] of activeSessionCache.entries()) {
-    if (entry.userId === userId && sid !== exceptSessionId) {
+  const set = userSessionIndex.get(userId);
+  if (!set) return;
+  for (const sid of Array.from(set)) {
+    if (sid !== exceptSessionId) {
       activeSessionCache.delete(sid);
     }
   }
@@ -73,6 +100,35 @@ export function normalizeRole(role?: string | null): AppRole {
 
 export function hashRefreshToken(rawToken: string): string {
   return crypto.createHash('sha256').update(rawToken).digest('hex');
+}
+
+export function isSessionCurrentlyActive(
+  s: { revokedAt: Date | null; expiresAt: Date; lastActivityAt: Date },
+  nowMs = Date.now()
+): boolean {
+  if (s.revokedAt) return false;
+  if (nowMs >= s.expiresAt.getTime()) return false;
+  if (nowMs - s.lastActivityAt.getTime() >= IDLE_TIMEOUT_MS) return false;
+  return true;
+}
+
+export function classifySessionStatus(
+  s: { revokedAt: Date | null; revokeReason: string | null; expiresAt: Date; lastActivityAt: Date },
+  nowMs = Date.now()
+): { isActive: boolean; status: 'ACTIVA' | 'EXPIRADA' | 'REVOCADA'; revokeReason: string | null } {
+  const isActive = isSessionCurrentlyActive(s, nowMs);
+  if (s.revokedAt) {
+    const status =
+      s.revokeReason === 'IDLE_TIMEOUT' || s.revokeReason === 'ABSOLUTE_TIMEOUT'
+        ? 'EXPIRADA'
+        : 'REVOCADA';
+    return { isActive: false, status, revokeReason: s.revokeReason };
+  }
+  if (!isActive) {
+    const reason = nowMs >= s.expiresAt.getTime() ? 'ABSOLUTE_TIMEOUT' : 'IDLE_TIMEOUT';
+    return { isActive: false, status: 'EXPIRADA', revokeReason: reason };
+  }
+  return { isActive: true, status: 'ACTIVA', revokeReason: null };
 }
 
 export function parseDeviceLabel(userAgent?: string | null): string {
@@ -124,6 +180,27 @@ export interface IssuedSessionResult {
   session: SessionMetadataDTO;
 }
 
+const sessionValidationSelect = {
+  id: true,
+  userId: true,
+  createdAt: true,
+  lastActivityAt: true,
+  expiresAt: true,
+  revokedAt: true,
+  revokeReason: true,
+  user: {
+    select: {
+      id: true,
+      username: true,
+      fullName: true,
+      role: true,
+      stationId: true,
+      active: true,
+      station: { select: { name: true, stationType: true } },
+    },
+  },
+} as const;
+
 function signAccessToken(user: SessionUserPayload, sessionId: string): string {
   const secret = getJwtSecret();
   return jwt.sign(
@@ -157,7 +234,25 @@ function toSessionMetadata(s: {
   };
 }
 
+function touchActivityNonBlocking(sessionId: string, now: Date): void {
+  const cutoff = new Date(now.getTime() - ACTIVITY_UPDATE_THROTTLE_MS);
+  void prisma.userSession
+    .updateMany({
+      where: {
+        id: sessionId,
+        revokedAt: null,
+        lastActivityAt: { lt: cutoff },
+      },
+      data: { lastActivityAt: now },
+    })
+    .catch(() => undefined);
+}
+
 export const sessionService = {
+  invalidateUserCache(userId: string, exceptSessionId?: string): void {
+    invalidateSessionCacheByUser(userId, exceptSessionId);
+  },
+
   async createSession(
     user: {
       id: string;
@@ -196,12 +291,22 @@ export const sessionService = {
           lastActivityAt: now,
           expiresAt,
         },
+        select: { id: true, createdAt: true, lastActivityAt: true, expiresAt: true },
       }),
       prisma.user.update({
         where: { id: user.id },
         data: { lastLoginAt: now },
+        select: { id: true },
       }),
     ]);
+
+    trackCachedSession(session.id, {
+      userId: user.id,
+      user: normalizedUser,
+      createdAtMs: session.createdAt.getTime(),
+      lastActivityAtMs: session.lastActivityAt.getTime(),
+      expiresAtMs: session.expiresAt.getTime(),
+    });
 
     const accessToken = signAccessToken(normalizedUser, session.id);
 
@@ -220,47 +325,32 @@ export const sessionService = {
     const now = new Date();
     const nowMs = now.getTime();
 
-    if (isSessionCacheEnabled()) {
-      const cached = activeSessionCache.get(sessionId);
-      if (cached && cached.cachedUntilMs > nowMs) {
-        if (nowMs >= cached.expiresAtMs) {
-          invalidateSessionCacheById(sessionId);
-        } else if (nowMs - cached.lastActivityAtMs >= IDLE_TIMEOUT_MS) {
-          invalidateSessionCacheById(sessionId);
-        } else {
-          let effectiveLastActivityMs = cached.lastActivityAtMs;
-          if (nowMs - cached.lastActivityAtMs >= ACTIVITY_UPDATE_THROTTLE_MS) {
-            cached.lastActivityAtMs = nowMs;
-            effectiveLastActivityMs = nowMs;
-            void prisma.userSession
-              .update({
-                where: { id: sessionId },
-                data: { lastActivityAt: now },
-              })
-              .catch(() => undefined);
-          }
-          return {
-            user: cached.user,
-            session: toSessionMetadata({
-              id: sessionId,
-              createdAt: new Date(cached.createdAtMs),
-              lastActivityAt: new Date(effectiveLastActivityMs),
-              expiresAt: new Date(cached.expiresAtMs),
-            }),
-          };
+    const cached = activeSessionCache.get(sessionId);
+    if (cached) {
+      if (nowMs >= cached.expiresAtMs || nowMs - cached.lastActivityAtMs >= IDLE_TIMEOUT_MS) {
+        invalidateSessionCacheById(sessionId);
+      } else {
+        let effectiveLastActivityMs = cached.lastActivityAtMs;
+        if (nowMs - cached.lastActivityAtMs >= ACTIVITY_UPDATE_THROTTLE_MS) {
+          cached.lastActivityAtMs = nowMs;
+          effectiveLastActivityMs = nowMs;
+          touchActivityNonBlocking(sessionId, now);
         }
+        return {
+          user: cached.user,
+          session: toSessionMetadata({
+            id: sessionId,
+            createdAt: new Date(cached.createdAtMs),
+            lastActivityAt: new Date(effectiveLastActivityMs),
+            expiresAt: new Date(cached.expiresAtMs),
+          }),
+        };
       }
     }
 
     const session = await prisma.userSession.findUnique({
       where: { id: sessionId },
-      include: {
-        user: {
-          include: {
-            station: { select: { name: true, stationType: true } },
-          },
-        },
-      },
+      select: sessionValidationSelect,
     });
 
     if (!session) {
@@ -303,22 +393,14 @@ export const sessionService = {
         where: { id: session.id },
         data: { revokedAt: now, revokeReason: 'IDLE_TIMEOUT' },
       });
-      throw new SessionAuthError(
-        'Tu sesión se cerró por inactividad.',
-        'IDLE_TIMEOUT'
-      );
+      throw new SessionAuthError('Tu sesión se cerró por inactividad.', 'IDLE_TIMEOUT');
     }
 
     let effectiveLastActivity = session.lastActivityAt;
     if (nowMs - session.lastActivityAt.getTime() >= ACTIVITY_UPDATE_THROTTLE_MS) {
       effectiveLastActivity = now;
-      if (isSessionCacheEnabled()) {
-        void prisma.userSession
-          .update({
-            where: { id: session.id },
-            data: { lastActivityAt: now },
-          })
-          .catch(() => undefined);
+      if (activeSessionCache.isEnabled()) {
+        touchActivityNonBlocking(session.id, now);
       } else {
         await prisma.userSession.update({
           where: { id: session.id },
@@ -337,16 +419,13 @@ export const sessionService = {
       stationType: session.user.station?.stationType ?? null,
     };
 
-    if (isSessionCacheEnabled()) {
-      activeSessionCache.set(session.id, {
-        userId: session.userId,
-        user: normalizedUser,
-        createdAtMs: session.createdAt.getTime(),
-        lastActivityAtMs: effectiveLastActivity.getTime(),
-        expiresAtMs: session.expiresAt.getTime(),
-        cachedUntilMs: nowMs + SESSION_CACHE_TTL_MS,
-      });
-    }
+    trackCachedSession(session.id, {
+      userId: session.userId,
+      user: normalizedUser,
+      createdAtMs: session.createdAt.getTime(),
+      lastActivityAtMs: effectiveLastActivity.getTime(),
+      expiresAtMs: session.expiresAt.getTime(),
+    });
 
     return {
       user: normalizedUser,
@@ -371,19 +450,18 @@ export const sessionService = {
 
     const session = await prisma.userSession.findUnique({
       where: { refreshTokenHash: tokenHash },
-      include: {
-        user: {
-          include: {
-            station: { select: { name: true, stationType: true } },
-          },
-        },
+      select: {
+        ...sessionValidationSelect,
+        refreshTokenHash: true,
+        deviceLabel: true,
+        ipAddress: true,
       },
     });
 
     if (!session) {
-      // Detectar reuso de un refresh token previamente rotado (posible robo de sesión)
       const reused = await prisma.userSession.findFirst({
         where: { previousTokenHash: tokenHash },
+        select: { userId: true },
       });
       if (reused) {
         await this.revokeAllUserSessions(reused.userId, 'TOKEN_REUSE');
@@ -396,6 +474,7 @@ export const sessionService = {
     }
 
     if (session.revokedAt) {
+      invalidateSessionCacheById(session.id);
       throw new SessionAuthError(
         'La sesión fue cerrada o revocada.',
         session.revokeReason || 'REVOKED'
@@ -403,6 +482,7 @@ export const sessionService = {
     }
 
     if (!session.user.active) {
+      invalidateSessionCacheByUser(session.userId);
       await prisma.userSession.update({
         where: { id: session.id },
         data: { revokedAt: new Date(), revokeReason: 'USER_DISABLED' },
@@ -412,6 +492,7 @@ export const sessionService = {
 
     const now = new Date();
     if (now.getTime() >= session.expiresAt.getTime()) {
+      invalidateSessionCacheById(session.id);
       await prisma.userSession.update({
         where: { id: session.id },
         data: { revokedAt: now, revokeReason: 'ABSOLUTE_TIMEOUT' },
@@ -423,17 +504,14 @@ export const sessionService = {
     }
 
     if (now.getTime() - session.lastActivityAt.getTime() >= IDLE_TIMEOUT_MS) {
+      invalidateSessionCacheById(session.id);
       await prisma.userSession.update({
         where: { id: session.id },
         data: { revokedAt: now, revokeReason: 'IDLE_TIMEOUT' },
       });
-      throw new SessionAuthError(
-        'Tu sesión se cerró por inactividad.',
-        'IDLE_TIMEOUT'
-      );
+      throw new SessionAuthError('Tu sesión se cerró por inactividad.', 'IDLE_TIMEOUT');
     }
 
-    // Rotar refresh token
     const nextRawToken = crypto.randomBytes(48).toString('hex');
     const nextTokenHash = hashRefreshToken(nextRawToken);
 
@@ -446,6 +524,7 @@ export const sessionService = {
         deviceLabel: meta.userAgent ? parseDeviceLabel(meta.userAgent) : session.deviceLabel,
         ipAddress: meta.ipAddress ? meta.ipAddress.slice(0, 100) : session.ipAddress,
       },
+      select: { id: true, createdAt: true, lastActivityAt: true, expiresAt: true },
     });
 
     const normalizedUser: SessionUserPayload = {
@@ -457,6 +536,14 @@ export const sessionService = {
       stationName: session.user.station?.name ?? null,
       stationType: session.user.station?.stationType ?? null,
     };
+
+    trackCachedSession(updated.id, {
+      userId: session.userId,
+      user: normalizedUser,
+      createdAtMs: updated.createdAt.getTime(),
+      lastActivityAtMs: updated.lastActivityAt.getTime(),
+      expiresAtMs: updated.expiresAt.getTime(),
+    });
 
     const accessToken = signAccessToken(normalizedUser, updated.id);
 

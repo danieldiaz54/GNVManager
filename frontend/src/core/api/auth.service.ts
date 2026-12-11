@@ -65,6 +65,15 @@ function mapReasonToNotice(code?: string, fallback?: string): string {
   }
 }
 
+const TERMINAL_AUTH_REASONS = new Set([
+  'IDLE_TIMEOUT',
+  'ABSOLUTE_TIMEOUT',
+  'ADMIN_REVOKED',
+  'USER_DISABLED',
+  'PASSWORD_CHANGED',
+  'TOKEN_REUSE',
+]);
+
 export const setupAxiosInterceptors = () => {
   if (interceptorsConfigured) return;
   interceptorsConfigured = true;
@@ -98,16 +107,9 @@ export const setupAxiosInterceptors = () => {
 
       if (status === 401 && !isAuthEndpoint && originalRequest && !originalRequest._retry) {
         // Si la sesión ya fue cerrada explícitamente por inactividad, revocación o fin de turno, no intentar renovar
-        const terminalReasons = [
-          'IDLE_TIMEOUT',
-          'ABSOLUTE_TIMEOUT',
-          'ADMIN_REVOKED',
-          'USER_DISABLED',
-          'PASSWORD_CHANGED',
-          'TOKEN_REUSE',
-        ];
-        if (errCode && terminalReasons.includes(errCode)) {
+        if (errCode && TERMINAL_AUTH_REASONS.has(errCode)) {
           inMemoryAccessToken = null;
+          clearApiCache();
           if (typeof window !== 'undefined') {
             window.dispatchEvent(
               new CustomEvent('gnv:unauthorized', {
@@ -136,6 +138,7 @@ export const setupAxiosInterceptors = () => {
           const refCode = refApiErr.response?.data?.code;
           const refMsg = refApiErr.response?.data?.error;
           inMemoryAccessToken = null;
+          clearApiCache();
           if (typeof window !== 'undefined') {
             window.dispatchEvent(
               new CustomEvent('gnv:unauthorized', {

@@ -29,12 +29,18 @@ export interface TrailerUpsertInput {
 }
 
 export const TrailerService = {
-  async getTrailers(forceRefresh = false): Promise<TrailerUnitDTO[]> {
+  async getTrailers(
+    options?: { forceRefresh?: boolean; activeOnly?: boolean } | boolean
+  ): Promise<TrailerUnitDTO[]> {
+    const forceRefresh = typeof options === 'boolean' ? options : Boolean(options?.forceRefresh);
+    const activeOnly = typeof options === 'object' ? Boolean(options?.activeOnly) : false;
+    const cacheKey = activeOnly ? 'trailers:list:active' : 'trailers:list:all';
     return cachedFetch(
-      'trailers:list',
+      cacheKey,
       async () => {
         const res = await axios.get<{ success: boolean; data: TrailerUnitDTO[] }>(
-          `${API_BASE_URL}/trailers`
+          `${API_BASE_URL}/trailers`,
+          { params: activeOnly ? { activeOnly: true } : undefined }
         );
         return res.data.data;
       },

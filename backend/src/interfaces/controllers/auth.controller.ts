@@ -10,7 +10,8 @@ import {
   SessionAuthError,
   sessionService,
 } from '../../application/services/SessionService';
-import { prisma } from './helpers';
+import { AppHttpError } from '../../domain/exceptions/AppHttpError';
+import { handleControllerError, prisma } from './helpers';
 
 const loginSchema = z.object({
   username: z.string().trim().min(3, 'El usuario debe tener al menos 3 caracteres').max(50),
@@ -84,16 +85,11 @@ export class AuthController {
         session: result.session,
       });
     } catch (error) {
-      if (error instanceof z.ZodError) {
-        res.status(400).json({ error: 'Datos de entrada inválidos', details: error.issues });
-        return;
-      }
       if (error instanceof Error && error.message === 'Credenciales inválidas') {
-        res.status(401).json({ error: 'Credenciales inválidas' });
+        res.status(401).json({ success: false, error: 'Credenciales inválidas' });
         return;
       }
-      console.error('Error en login:', error);
-      res.status(500).json({ error: 'Error interno del servidor' });
+      handleControllerError(res, error, 'Error interno del servidor');
     }
   };
 
@@ -104,12 +100,7 @@ export class AuthController {
 
       if (!rawRefreshToken) {
         clearRefreshCookie(res);
-        res.status(401).json({
-          success: false,
-          error: 'No hay una sesión activa.',
-          code: 'NO_REFRESH_TOKEN',
-        });
-        return;
+        throw new SessionAuthError('No hay una sesión activa.', 'NO_REFRESH_TOKEN');
       }
 
       const result = await sessionService.refreshSession(rawRefreshToken, {
@@ -128,11 +119,7 @@ export class AuthController {
     } catch (error) {
       clearRefreshCookie(res);
       if (error instanceof SessionAuthError) {
-        res.status(error.statusCode).json({
-          success: false,
-          error: error.message,
-          code: error.reason,
-        });
+        handleControllerError(res, error, 'Sesión inválida o expirada.');
         return;
       }
       console.error('Error en refresh:', error);
@@ -171,32 +158,28 @@ export class AuthController {
   public changePassword = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       if (!req.user?.id) {
-        res.status(401).json({ success: false, error: 'No autorizado' });
-        return;
+        throw new AppHttpError('No autorizado', 401);
       }
 
       const parsed = changePasswordSchema.parse(req.body);
       if (parsed.currentPassword === parsed.newPassword) {
-        res.status(400).json({
-          success: false,
-          error: 'La nueva contraseña debe ser diferente a la contraseña actual.',
-        });
-        return;
+        throw new AppHttpError(
+          'La nueva contraseña debe ser diferente a la contraseña actual.',
+          400
+        );
       }
 
-      const dbUser = await prisma.user.findUnique({ where: { id: req.user.id } });
+      const dbUser = await prisma.user.findUnique({
+        where: { id: req.user.id },
+        select: { id: true, active: true, passwordHash: true },
+      });
       if (!dbUser || !dbUser.active) {
-        res.status(404).json({ success: false, error: 'Usuario no encontrado' });
-        return;
+        throw new AppHttpError('Usuario no encontrado', 404);
       }
 
       const matches = await bcrypt.compare(parsed.currentPassword, dbUser.passwordHash);
       if (!matches) {
-        res.status(400).json({
-          success: false,
-          error: 'La contraseña actual es incorrecta.',
-        });
-        return;
+        throw new AppHttpError('La contraseña actual es incorrecta.', 400);
       }
 
       const newHash = await bcrypt.hash(parsed.newPassword, 10);
@@ -208,7 +191,6 @@ export class AuthController {
         },
       });
 
-      // Revocar todas las demás sesiones activas del usuario manteniendo solo la actual
       const revokedCount = await sessionService.revokeAllUserSessions(
         dbUser.id,
         'PASSWORD_CHANGED',
@@ -221,16 +203,7 @@ export class AuthController {
         revokedOtherSessions: revokedCount,
       });
     } catch (error) {
-      if (error instanceof z.ZodError) {
-        res.status(400).json({
-          success: false,
-          error: error.issues[0]?.message || 'Datos inválidos',
-          details: error.issues,
-        });
-        return;
-      }
-      console.error('Error cambiando contraseña:', error);
-      res.status(500).json({ success: false, error: 'Error interno al cambiar la contraseña' });
+      handleControllerError(res, error, 'Error interno al cambiar la contraseña');
     }
   };
 }

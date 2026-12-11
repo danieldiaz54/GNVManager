@@ -10,6 +10,8 @@ export const prisma: PrismaClient =
     log: process.env.NODE_ENV === 'development' ? ['warn', 'error'] : ['error'],
   });
 
-if (process.env.NODE_ENV !== 'production') {
-  globalForPrisma.__gnvPrismaClient = prisma;
+globalForPrisma.__gnvPrismaClient = prisma;
+
+export async function disconnectPrisma(): Promise<void> {
+  await prisma.$disconnect();
 }

@@ -174,20 +174,28 @@ export interface UnloadingPreviewResult {
 }
 
 export const TripService = {
-  async getTrips(filters?: {
-    status?: string;
-    trailerId?: string;
-    originStationId?: string;
-    forUnloading?: boolean;
-  }): Promise<UatTripDTO[]> {
+  async getTrips(
+    filters?: {
+      status?: string;
+      trailerId?: string;
+      originStationId?: string;
+      forUnloading?: boolean;
+      limit?: number;
+    },
+    signal?: AbortSignal
+  ): Promise<UatTripDTO[]> {
     const res = await axios.get<{ success: boolean; data: UatTripDTO[] }>(`${API_BASE_URL}/trips`, {
       params: filters,
+      signal,
     });
     return res.data.data;
   },
 
-  async getTripById(id: string): Promise<UatTripDTO> {
-    const res = await axios.get<{ success: boolean; data: UatTripDTO }>(`${API_BASE_URL}/trips/${id}`);
+  async getTripById(id: string, signal?: AbortSignal): Promise<UatTripDTO> {
+    const res = await axios.get<{ success: boolean; data: UatTripDTO }>(
+      `${API_BASE_URL}/trips/${id}`,
+      { signal }
+    );
     return res.data.data;
   },
 

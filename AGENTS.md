@@ -13,7 +13,8 @@ Este archivo gobierna la interacción de Antigravity con el proyecto **GNV Manag
 > 1. **`dev` ES EL ÚNICO ORIGEN**: Toda rama de trabajo (`feat/*`, `fix/*`, `sdd/*`, `refactor/*`, etc.) se debe desprender **OBLIGATORIA Y EXCLUSIVAMENTE de `dev`** (`git checkout dev && git checkout -b feat/...`). Queda **ESTRICTAMENTE PROHIBIDO** crear ramas a partir de `main` o hacer commits directos sobre `main`.
 > 2. **INTEGRACIÓN EXCLUSIVA EN `dev`**: Todo *merge*, *pull request* o finalización de funcionalidad se integra **ÚNICA Y EXCLUSIVAMENTE en `dev`**.
 > 3. **`main` RESERVADA PARA RELEASES AUDITADOS**: `main` solo recibe *merges* que provengan de `dev`, y únicamente tras una certificación explícita de calidad emitida por `qa-verifier`.
-> 4. **AISLAMIENTO TOTAL DE DATOS**: En `dev` y en cualquier rama derivada, está **TERMINANTEMENTE PROHIBIDO** apuntar a la base de datos de producción (`backend/.env.production`). Siempre se debe operar sobre la base de datos de desarrollo aislada (`backend/.env.development` / PostgreSQL local / Supabase Dev).
+> 4. **AISLAMIENTO TOTAL DE DATOS**: En `dev` y en cualquier rama derivada, está **TERMINANTEMENTE PROHIBIDO** apuntar a la base de datos de producción (`backend/.env.production`). Siempre se debe operar sobre la base de datos de desarrollo aislada (**Supabase `GNV Manager - DEV`**, ref `ansyihgzfjqcftrqysco`, región `us-east-1`, RLS activo; o PostgreSQL local vía `docker-compose.dev.yml`).
+> 5. **SESIONES REMOTAS EN LA NUBE**: Todo agente en la nube (*Remote Agent*) trabaja sobre `dev` desde GitHub (`origin/dev`), recibe `DATABASE_URL` (pooler `:6543`), `DIRECT_URL` (directa `:5432`) y `JWT_SECRET` como secretos de entorno (nunca commiteados), y consulta documentación sensible exclusivamente desde la carpeta privada **`GNV`** en Google Drive (ID `19uv82xnKSDbVYrxep76RkH-ZKES9lMB5`) en modo solo lectura.
 
 ---
 
@@ -81,12 +82,12 @@ Cada subagente tiene un alcance estricto y un conjunto de reglas inquebrantables
   - Ejecutar pruebas reales en terminal y confirmar aprobación antes de cerrar la tarea.
 
 ### 📚 6. `docs-oracle` (Oráculo de Documentación y Requerimientos)
-- **Alcance**: Carpeta local `Docs/` (o `docs/`), actas de reunión, fichas técnicas de almacenamiento y cromatografías de gas.
-- **Responsabilidad**: Consultar, interpretar y proveer contexto de negocio, parámetros físicos y reglas operativas a partir de documentos locales sensibles.
+- **Alcance**: Carpeta local `Docs/` (o `docs/`) **y** carpeta privada **`GNV`** en Google Drive (ID `19uv82xnKSDbVYrxep76RkH-ZKES9lMB5`), estructurada en: `01_Fuentes_y_Cromatografias`, `02_Almacenamiento_y_Fichas`, `03_Formatos_Operativos` (`Plantillas`, `Evidencias_Campo`), `04_Reuniones_y_Visitas` (`Reuniones`, `Visitas_Campo`) y `99_Varios`.
+- **Responsabilidad**: Consultar, interpretar y proveer contexto de negocio, parámetros físicos y reglas operativas a partir de documentos sensibles (actas de reunión, fichas técnicas de almacenamiento y cromatografías de gas), tanto en local como en sesiones remotas en la nube.
 - **Reglas Críticas**:
-  - **CERO EXPOSICIÓN REMOTA (LEY INQUEBRANTABLE)**: NUNCA agregar al staging, hacer commit, ni push de los archivos contenidos en `Docs/` o `docs/`. Esa carpeta debe permanecer estrictamente ignorada en `.gitignore` y restringida al disco local.
-  - **Consumo Local y Sanitización**: Actuar como puente de conocimiento. Al redactar `.spec.md` o alimentar a otros subagentes (`domain-architect`, `data-architect`), debe extraer fórmulas, parámetros y constantes numéricas sin duplicar archivos confidenciales ni información sensible innecesaria en el repositorio.
-  - **Inmutabilidad de Fuentes**: La carpeta `Docs/` es fuente de verdad de solo lectura. Queda prohibido alterar o eliminar los documentos originales.
+  - **CERO EXPOSICIÓN EN GIT (LEY INQUEBRANTABLE)**: NUNCA agregar al staging, hacer commit, ni push de los archivos contenidos en `Docs/` o `docs/`. Esa carpeta debe permanecer estrictamente ignorada en `.gitignore`, y la carpeta `GNV` en Google Drive debe permanecer **100% privada** (sin enlaces públicos).
+  - **Consumo de Solo Lectura y Sanitización**: Actuar como puente de conocimiento (`gdrive readonly` en la nube). Al redactar `.spec.md` o alimentar a otros subagentes (`domain-architect`, `data-architect`), extraer fórmulas, parámetros y constantes numéricas sin duplicar archivos confidenciales ni información sensible innecesaria en el repositorio.
+  - **Inmutabilidad de Fuentes**: Tanto `Docs/` local como `GNV` en Google Drive son fuentes de verdad de solo lectura. Queda prohibido alterar, mover o eliminar documentos originales sin autorización explícita del usuario.
 
 ### 🛡️ 7. `security-auditor` (Auditor de Seguridad y Compliance)
 - **Alcance**: Revisión transversal de arquitecturas, `backend/src/infrastructure/`, variables de entorno y ejecución de herramientas seguras.

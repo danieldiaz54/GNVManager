@@ -1,5 +1,14 @@
 # Agentic Architecture Changelog
 
+## [2026-12-27] - Cloud Remote Sessions Governance (Supabase Dev & Google Drive Docs)
+
+### Changed
+- **`AGENTS.md`**:
+  - Actualizada la Sección 0 para documentar **Supabase `GNV Manager - DEV`** (`ansyihgzfjqcftrqysco`, `us-east-1`, RLS activo) y las reglas de operación para sesiones remotas en la nube (secretos de entorno `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET` y acceso de solo lectura a Drive).
+  - Actualizado el rol de `docs-oracle` (#6) para incorporar la carpeta privada **`GNV`** en Google Drive (`19uv82xnKSDbVYrxep76RkH-ZKES9lMB5`) junto con su estructura de 5 carpetas principales, manteniendo la prohibición total de exposición en Git y la inmutabilidad de fuentes.
+- **`.agents/docs-oracle/persona.md`**: Documentado el mapa exacto de carpetas en Google Drive (`01_Fuentes_y_Cromatografias`, `02_Almacenamiento_y_Fichas`, `03_Formatos_Operativos`, `04_Reuniones_y_Visitas`, `99_Varios`) y la directiva obligatoria `gdrive readonly` para sesiones remotas en la nube.
+- **`backend/.env.development.example`**: Añadida plantilla comentada de conexión para Supabase Dev (pooler `:6543` y directa `:5432`, sin credenciales reales).
+
 ## [2026-12-07] - Performance, Scalability, SOLID & Decoupled Reusability Governance
 
 ### Added

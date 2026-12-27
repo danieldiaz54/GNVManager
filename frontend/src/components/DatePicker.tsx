@@ -5,6 +5,8 @@ import { es } from 'date-fns/locale';
 import { format, parseISO, isValid } from 'date-fns';
 import { Calendar, X } from 'lucide-react';
 import 'react-day-picker/style.css';
+import { useClickOutside } from '../core/hooks/useClickOutside';
+import { useEscapeKey } from '../core/hooks/useEscapeKey';
 
 interface DatePickerProps {
   value: string; // YYYY-MM-DD or ''
@@ -24,6 +26,8 @@ export default function DatePicker({
 
   const selectedDate = value ? parseISO(value) : undefined;
   const validSelected = selectedDate && isValid(selectedDate) ? selectedDate : undefined;
+
+  const close = useCallback(() => setOpen(false), []);
 
   const updatePosition = useCallback(() => {
     if (!containerRef.current) return;
@@ -47,27 +51,8 @@ export default function DatePicker({
     };
   }, [open, updatePosition]);
 
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(target) &&
-        (!popoverRef.current || !popoverRef.current.contains(target))
-      ) {
-        setOpen(false);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, []);
+  useClickOutside([containerRef, popoverRef], close, open);
+  useEscapeKey(close, open);
 
   const handleSelect = (day: Date | undefined) => {
     if (day) {

@@ -49,6 +49,8 @@ model ReconciliationRecord {
   // Eventos inmutables (Append-Only Ledger)
   events ReconciliationEvent[]
 
+  @@index([parentId, createdAt])
+  @@index([parentId, positionNumber])
   @@map("reconciliation_records")
 }
 
@@ -62,23 +64,57 @@ model ReconciliationEvent {
 
   record ReconciliationRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
 
+  @@index([recordId, createdAt])
   @@map("reconciliation_events")
 }
 
-// Modelo de Usuarios (Autenticación y RBAC por Estación)
+// Modelo de Usuarios (Autenticación, SSO-ready y RBAC de 3 Niveles)
 model User {
-  id           String   @id @default(uuid())
-  username     String   @unique
-  fullName     String?  @map("full_name")
-  passwordHash String   @map("password_hash")
-  role         String   @default("STATION_USER") // "ADMIN" | "STATION_USER" (compatible con "admin")
-  stationId    String?  @map("station_id")
-  active       Boolean  @default(true)
-  createdAt    DateTime @default(now()) @map("created_at")
+  id                String    @id @default(uuid())
+  username          String    @unique
+  fullName          String?   @map("full_name")
+  passwordHash      String    @map("password_hash")
+  role              String    @default("OPERATOR") // "SUPER_ADMIN" | "ADMIN" | "OPERATOR"
+  stationId         String?   @map("station_id")
+  authProvider      String    @default("LOCAL") @map("auth_provider") // "LOCAL" | "MICROSOFT_SSO" | "GOOGLE_SSO"
+  externalId        String?   @map("external_id")
+  active            Boolean   @default(true)
+  lastLoginAt       DateTime? @map("last_login_at")
+  passwordUpdatedAt DateTime? @map("password_updated_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
 
-  station Station? @relation(fields: [stationId], references: [id], onDelete: SetNull)
+  station  Station?      @relation(fields: [stationId], references: [id], onDelete: SetNull)
+  sessions UserSession[]
 
+  @@index([role, username])
+  @@index([stationId])
+  @@index([authProvider, externalId])
   @@map("users")
+}
+
+// Sesiones activas e historial de actividad (Refresh Token Rotation + Idle/Absolute Timeout)
+model UserSession {
+  id                String    @id @default(uuid())
+  userId            String    @map("user_id")
+  refreshTokenHash  String    @unique @map("refresh_token_hash")
+  previousTokenHash String?   @map("previous_token_hash")
+  deviceLabel       String?   @map("device_label")
+  userAgent         String?   @map("user_agent")
+  ipAddress         String?   @map("ip_address")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  lastActivityAt    DateTime  @default(now()) @map("last_activity_at")
+  expiresAt         DateTime  @map("expires_at")
+  revokedAt         DateTime? @map("revoked_at")
+  revokeReason      String?   @map("revoke_reason") // "LOGOUT" | "IDLE_TIMEOUT" | "ABSOLUTE_TIMEOUT" | "ADMIN_REVOKED" | "PASSWORD_CHANGED" | "USER_DISABLED" | "TOKEN_REUSE"
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, lastActivityAt])
+  @@index([userId, revokedAt, lastActivityAt])
+  @@index([expiresAt])
+  @@index([previousTokenHash])
+  @@map("user_sessions")
 }
 
 // Perfil de Gas Completo (Cromatografía)
@@ -157,6 +193,11 @@ model StorageModule {
 
   createdAt               DateTime @default(now())
 
+  stationBanks StationStorageBank[]
+  trailers     TrailerUnit[]
+
+  @@index([type, name])
+  @@index([createdAt])
   @@map("storage_modules")
 }
 
@@ -164,13 +205,9 @@ model StorageModule {
 model Station {
   id                     String   @id @default(uuid())
   name                   String   @unique
-  ceco                   String?
   city                   String
   stationType            String   @default("HIJA") // "MADRE" | "HIJA"
   atmosphericPressureBar Float    @default(1.01325)
-  defaultTempC           Float    @default(30.0)
-  dispenserDensity       Float    @default(0.703)
-  tolerancePercent       Float    @default(2.0)
   defaultGasProfileId    String?
   motherStationId        String?
   active                 Boolean  @default(true)
@@ -185,6 +222,9 @@ model Station {
   inventorySnapshots StationInventorySnapshot[]
   dailyBalances      StationDailyBalance[]
 
+  @@index([motherStationId])
+  @@index([defaultGasProfileId])
+  @@index([active, stationType, name])
   @@map("stations")
 }
 
@@ -201,8 +241,11 @@ model StationStorageBank {
   workingPressureBar     Float   @default(250.0)
   active                 Boolean @default(true)
 
-  station Station @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  station       Station        @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  storageModule StorageModule? @relation(fields: [storageModuleId], references: [id], onDelete: SetNull)
 
+  @@index([stationId, active, displayOrder])
+  @@index([storageModuleId])
   @@map("station_storage_banks")
 }
 
@@ -220,8 +263,11 @@ model TrailerUnit {
   active                 Boolean  @default(true)
   createdAt              DateTime @default(now())
 
-  trips UatTrip[]
+  storageModule StorageModule? @relation(fields: [storageModuleId], references: [id], onDelete: SetNull)
+  trips         UatTrip[]
 
+  @@index([active, plate])
+  @@index([storageModuleId])
   @@map("trailer_units")
 }
 
@@ -234,7 +280,7 @@ model UatTrip {
   tractorPlate             String?
   driverName               String?
   gasProfileId             String?
-  status                   String    @default("ABIERTO") // "ABIERTO" | "CERRADO"
+  status                   String    @default("ABIERTO") // "ABIERTO" | "DESPACHADO" | "CERRADO"
   totalMeteredVolumeSm3    Float     @default(0)
   totalCalculatedLoadedSm3 Float     @default(0)
   totalUnloadedUatSm3      Float     @default(0)
@@ -250,6 +296,11 @@ model UatTrip {
   loadingEvents  UatLoadingEvent[]
   unloadingStops UatUnloadingStop[]
 
+  @@index([startedAt])
+  @@index([status, startedAt])
+  @@index([originStationId, startedAt])
+  @@index([trailerId, startedAt])
+  @@index([remisionNumber])
   @@map("uat_trips")
 }
 
@@ -276,6 +327,7 @@ model UatLoadingEvent {
 
   trip UatTrip @relation(fields: [tripId], references: [id], onDelete: Cascade)
 
+  @@index([tripId, eventDate])
   @@map("uat_loading_events")
 }
 
@@ -305,6 +357,9 @@ model UatUnloadingStop {
   cylinderReadings UatStopCylinderReading[]
   bankReadings     UatStopBankReading[]
 
+  @@index([tripId, stopOrder])
+  @@index([stationId, tripId])
+  @@index([stationId, arrivalTime])
   @@map("uat_unloading_stops")
 }
 
@@ -319,6 +374,7 @@ model UatStopCylinderReading {
 
   stop UatUnloadingStop @relation(fields: [stopId], references: [id], onDelete: Cascade)
 
+  @@index([stopId, cylinderNumber])
   @@map("uat_stop_cylinder_readings")
 }
 
@@ -334,6 +390,8 @@ model UatStopBankReading {
 
   stop UatUnloadingStop @relation(fields: [stopId], references: [id], onDelete: Cascade)
 
+  @@index([stopId])
+  @@index([bankId])
   @@map("uat_stop_bank_readings")
 }
 
@@ -353,6 +411,8 @@ model StationInventorySnapshot {
   station      Station                      @relation(fields: [stationId], references: [id], onDelete: Cascade)
   bankReadings StationSnapshotBankReading[]
 
+  @@index([stationId, recordedAt])
+  @@index([stationId, snapshotType, recordedAt])
   @@map("station_inventory_snapshots")
 }
 
@@ -367,6 +427,8 @@ model StationSnapshotBankReading {
 
   snapshot StationInventorySnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
 
+  @@index([snapshotId])
+  @@index([bankId])
   @@map("station_snapshot_bank_readings")
 }
 
@@ -389,5 +451,6 @@ model StationDailyBalance {
   station Station @relation(fields: [stationId], references: [id], onDelete: Cascade)
 
   @@unique([stationId, balanceDate])
+  @@index([balanceDate, status])
   @@map("station_daily_balances")
 }

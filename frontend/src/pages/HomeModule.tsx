@@ -1,159 +1,213 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Gauge, Truck, Building2, Database, Box, Users } from 'lucide-react';
-import { thermodynamicsService } from '../core/api/thermodynamic.service';
-import { StorageService } from '../core/api/storage.service';
-import { StationService } from '../core/api/station.service';
-import { TripService } from '../core/api/trip.service';
+import { ArrowRight, Truck } from 'lucide-react';
+import loginBg from '../assets/login-bg.jpg';
+import { TripService, UatTripDTO } from '../core/api/trip.service';
+import { formatUserDisplayName } from '../core/utils/formatters';
 import { useAuth } from '../context/AuthContext';
+import { Spinner } from '../components/LoadingState';
+
+function getTimeGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Buenos días';
+  if (hour < 19) return 'Buenas tardes';
+  return 'Buenas noches';
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  ABIERTO: 'Abierto',
+  DESPACHADO: 'Despachado',
+  CERRADO: 'Cerrado',
+};
 
 export default function HomeModule() {
-  const [profileCount, setProfileCount] = useState<number>(0);
-  const [storageCount, setStorageCount] = useState<number>(0);
-  const [stationCount, setStationCount] = useState<number>(0);
-  const [activeTripCount, setActiveTripCount] = useState<number>(0);
-  const { user, isAdmin } = useAuth();
+  const [activeTrips, setActiveTrips] = useState<UatTripDTO[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const { user } = useAuth();
 
   useEffect(() => {
-    TripService.getTrips()
-      .then((res) => setActiveTripCount(res.filter((t) => t.status !== 'CERRADO').length))
-      .catch(() => setActiveTripCount(0));
+    const controller = new AbortController();
+    let mounted = true;
 
-    if (isAdmin) {
-      thermodynamicsService.getGasProfiles()
-        .then((res) => setProfileCount(res.length))
-        .catch(() => setProfileCount(0));
+    TripService.getTrips({ forUnloading: true }, controller.signal)
+      .then((res) => {
+        if (mounted) setActiveTrips(res);
+      })
+      .catch(() => {
+        if (mounted) setActiveTrips([]);
+      })
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
 
-      StorageService.getModules()
-        .then((res) => setStorageCount(res.length))
-        .catch(() => setStorageCount(0));
+    return () => {
+      mounted = false;
+      controller.abort();
+    };
+  }, []);
 
-      StationService.getStations()
-        .then((res) => setStationCount(res.length))
-        .catch(() => setStationCount(0));
-    }
-  }, [isAdmin]);
+  const displayName = formatUserDisplayName(user?.fullName, user?.username);
 
-  const timeGreeting = () => {
-    const hour = new Date().getHours();
-    if (hour < 12) return 'Buenos días';
-    if (hour < 19) return 'Buenas tardes';
-    return 'Buenas noches';
-  };
-
-  const displayName =
-    user?.fullName ||
-    (user?.username ? user.username.charAt(0).toUpperCase() + user.username.slice(1).replace('_', ' ') : 'Operador');
-
-  const coreModules = [
-    {
-      to: '/app/viajes',
-      title: 'Viajes',
-      description: 'Cargue con requinte unificado en estación madre y descargue llave por llave en estaciones.',
-      meta: `${activeTripCount} ${activeTripCount === 1 ? 'viaje abierto' : 'viajes abiertos'}`,
-      icon: Truck,
-    },
-    {
-      to: '/app/aforo',
-      title: 'Cálculo de Aforo',
-      description: 'Cálculo instantáneo de inventario por manómetros, temperatura y corte diario.',
-      meta: user?.stationName || 'En sitio',
-      icon: Gauge,
-    },
-  ];
-
-  const adminModules = [
-    {
-      to: '/app/estaciones',
-      title: 'Estaciones',
-      description: 'Administración de estaciones madre/hijas y sus baterías físicas ordenadas.',
-      meta: `${stationCount} ${stationCount === 1 ? 'estación' : 'estaciones'}`,
-      icon: Building2,
-    },
-    {
-      to: '/app/flota',
-      title: 'Flota UAT',
-      description: 'Registro de placas de tráileres, tubos y capacidades de transporte.',
-      meta: 'Tráileres',
-      icon: Truck,
-    },
-    {
-      to: '/app/gas-profiles',
-      title: 'Fuentes de Gas',
-      description: 'Catálogo de fuentes de suministro y parámetros físicos de cálculo.',
-      meta: `${profileCount} ${profileCount === 1 ? 'fuente' : 'fuentes'}`,
-      icon: Database,
-    },
-    {
-      to: '/app/storage-modules',
-      title: 'Almacenamientos',
-      description: 'Fichas técnicas de cascadas estacionarias y módulos de transporte.',
-      meta: `${storageCount} ${storageCount === 1 ? 'equipo' : 'equipos'}`,
-      icon: Box,
-    },
-    {
-      to: '/app/usuarios',
-      title: 'Usuarios y Accesos',
-      description: 'Gestión de administradores y usuarios asignados por estación.',
-      meta: 'Control RBAC',
-      icon: Users,
-    },
-  ];
-
-  const modules = isAdmin ? [...coreModules, ...adminModules] : coreModules;
+  const metrics = useMemo(() => {
+    const total = activeTrips.length;
+    const inUnloading = activeTrips.filter((t) => t.status === 'DESPACHADO').length;
+    const open = total - inUnloading;
+    const totalLoadedSm3 = activeTrips.reduce(
+      (acc, t) => acc + (t.totalCalculatedLoadedSm3 || 0),
+      0
+    );
+    return { total, open, inUnloading, totalLoadedSm3 };
+  }, [activeTrips]);
 
   return (
-    <div className="w-full max-w-5xl mx-auto space-y-6 py-4 sm:py-6 px-2 sm:px-4 font-sans">
-      <div className="pb-4 border-b border-[var(--color-border)]">
-        <h1 className="text-xl sm:text-2xl font-sans font-semibold text-[var(--color-text-primary)] tracking-tight">
-          {timeGreeting()}, {displayName}
-        </h1>
-        <p className="text-xs sm:text-sm text-[var(--color-text-secondary)] mt-1">
-          Operación de estaciones, trazabilidad de viajes UAT y control de inventario físico
-        </p>
+    <div className="w-full max-w-7xl mx-auto space-y-6 py-4 px-2 sm:px-4 font-sans overflow-hidden">
+      {/* Hero dividido 60/40 adaptable al tema */}
+      <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg overflow-hidden grid grid-cols-1 md:grid-cols-12">
+        <div className="md:col-span-7 p-6 sm:p-7 flex flex-col justify-between gap-5">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-semibold text-[var(--color-text-primary)] tracking-tight">
+              {getTimeGreeting()}, {displayName}
+            </h1>
+            <p className="text-xs sm:text-sm text-[var(--color-text-secondary)] mt-1">
+              Resumen operativo en tiempo real
+            </p>
+          </div>
+
+          <div>
+            <Link
+              to="/app/viajes"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)] text-white rounded transition-colors w-full sm:w-auto"
+            >
+              <Truck className="w-4 h-4" />
+              <span>Ir a Viajes</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+        </div>
+
+        <div className="md:col-span-5 relative min-h-[150px] md:min-h-[180px] border-t md:border-t-0 md:border-l border-[var(--color-border)]">
+          <img
+            src={loginBg}
+            alt="Operación GNV"
+            className="absolute inset-0 w-full h-full object-cover object-center"
+          />
+        </div>
       </div>
 
+      {/* Barra compacta de métricas de viajes activos */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 tabular-nums">
+        <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-md px-4 py-3">
+          <span className="block text-[10px] font-mono uppercase text-[var(--color-text-secondary)]">
+            Viajes Activos
+          </span>
+          <span className="mt-1 block text-lg font-mono font-bold text-[var(--color-text-primary)]">
+            {loading ? <Spinner size="xs" className="text-[var(--color-accent)]" /> : metrics.total}
+          </span>
+        </div>
+
+        <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-md px-4 py-3">
+          <span className="block text-[10px] font-mono uppercase text-[var(--color-text-secondary)]">
+            En Ruta / Abiertos
+          </span>
+          <span className="mt-1 block text-lg font-mono font-bold text-[var(--color-text-primary)]">
+            {loading ? <Spinner size="xs" className="text-[var(--color-accent)]" /> : metrics.open}
+          </span>
+        </div>
+
+        <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-md px-4 py-3">
+          <span className="block text-[10px] font-mono uppercase text-[var(--color-text-secondary)]">
+            En Descargue
+          </span>
+          <span className="mt-1 block text-lg font-mono font-bold text-[var(--color-accent)]">
+            {loading ? (
+              <Spinner size="xs" className="text-[var(--color-accent)]" />
+            ) : (
+              metrics.inUnloading
+            )}
+          </span>
+        </div>
+
+        <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-md px-4 py-3">
+          <span className="block text-[10px] font-mono uppercase text-[var(--color-text-secondary)]">
+            Volumen en Operación
+          </span>
+          <span className="mt-1 block text-lg font-mono font-bold text-[var(--color-text-primary)]">
+            {loading ? (
+              <Spinner size="xs" className="text-[var(--color-accent)]" />
+            ) : (
+              `${metrics.totalLoadedSm3.toFixed(1)} m³`
+            )}
+          </span>
+        </div>
+      </div>
+
+      {/* Tabla ligera de viajes en curso */}
       <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-md overflow-hidden">
-        <div className="px-4 sm:px-5 py-2.5 bg-[var(--color-canvas)] border-b border-[var(--color-border)] flex items-center justify-between text-[11px] font-mono uppercase text-[var(--color-text-secondary)]">
-          <span>Módulos operativos</span>
-          <span>Estado</span>
+        <div className="px-4 py-2.5 bg-[var(--color-canvas)] border-b border-[var(--color-border)] flex items-center justify-between">
+          <span className="text-[11px] font-mono uppercase text-[var(--color-text-secondary)]">
+            Viajes en curso
+          </span>
+          <Link
+            to="/app/viajes"
+            className="text-xs font-semibold text-[var(--color-accent)] hover:underline"
+          >
+            Ver todos
+          </Link>
         </div>
 
-        <div className="divide-y divide-[var(--color-border)]">
-          {modules.map((mod) => {
-            const Icon = mod.icon;
-            return (
-              <Link
-                key={mod.to}
-                to={mod.to}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-5 py-4 bg-[var(--color-surface)] hover:bg-[var(--color-surface-hover)] transition-colors"
-              >
-                <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-                  <div className="p-2 rounded border border-[var(--color-border)] bg-[var(--color-canvas)] text-[var(--color-accent)] shrink-0">
-                    <Icon className="w-4 h-4 stroke-[1.8px]" />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-sm font-sans font-semibold text-[var(--color-text-primary)]">
-                      {mod.title}
-                    </h2>
-                    <p className="text-xs text-[var(--color-text-secondary)] mt-0.5">
-                      {mod.description}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between sm:justify-end gap-5 shrink-0 pl-11 sm:pl-0">
-                  <span className="text-xs font-mono text-[var(--color-text-secondary)] tabular-nums">
-                    {mod.meta}
-                  </span>
-                  <span className="text-xs font-semibold text-[var(--color-accent)]">
-                    Abrir
-                  </span>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
+        {loading ? (
+          <div className="p-8 flex justify-center">
+            <Spinner size="sm" className="text-[var(--color-accent)]" />
+          </div>
+        ) : activeTrips.length === 0 ? (
+          <div className="p-8 text-center text-xs text-[var(--color-text-secondary)]">
+            No hay viajes activos en este momento.
+          </div>
+        ) : (
+          <div className="w-full overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs tabular-nums">
+              <thead>
+                <tr className="border-b border-[var(--color-border)] text-[10px] font-mono uppercase text-[var(--color-text-secondary)] bg-[var(--color-canvas)]">
+                  <th className="py-2.5 px-4">Remisión</th>
+                  <th className="py-2.5 px-4">Origen</th>
+                  <th className="py-2.5 px-4">Tráiler</th>
+                  <th className="py-2.5 px-4">Estado</th>
+                  <th className="py-2.5 px-4 text-right">Cargado</th>
+                  <th className="py-2.5 px-4 text-right">Descargado</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--color-border)]">
+                {activeTrips.slice(0, 8).map((trip) => (
+                  <tr
+                    key={trip.id}
+                    className="hover:bg-[var(--color-surface-hover)] transition-colors"
+                  >
+                    <td className="py-2.5 px-4 font-mono font-semibold text-[var(--color-text-primary)] whitespace-nowrap">
+                      {trip.remisionNumber}
+                    </td>
+                    <td className="py-2.5 px-4 text-[var(--color-text-primary)] whitespace-nowrap">
+                      {trip.originStation?.name ?? '—'}
+                    </td>
+                    <td className="py-2.5 px-4 font-mono text-[var(--color-text-secondary)] whitespace-nowrap">
+                      {trip.trailer?.plate ?? '—'}
+                    </td>
+                    <td className="py-2.5 px-4 whitespace-nowrap">
+                      <span className="inline-block text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-[var(--color-accent-subtle)] text-[var(--color-accent)] border border-[var(--color-accent-border)]">
+                        {STATUS_LABELS[trip.status] ?? trip.status}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-4 text-right font-mono text-[var(--color-text-primary)] whitespace-nowrap">
+                      {trip.totalCalculatedLoadedSm3.toFixed(1)} m³
+                    </td>
+                    <td className="py-2.5 px-4 text-right font-mono text-[var(--color-text-secondary)] whitespace-nowrap">
+                      {trip.totalUnloadedUatSm3.toFixed(1)} m³
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

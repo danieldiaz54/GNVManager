@@ -1,10 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { AddressInfo } from 'net';
 import type { Server } from 'http';
-import jwt from 'jsonwebtoken';
+import bcrypt from 'bcryptjs';
 import app from '../src/infrastructure/webserver/server';
 import { CalculateThermodynamicTransferUseCase } from '../src/application/use-cases/CalculateThermodynamicTransfer';
 import { PressureExceededException } from '../src/domain/entities/Thermodynamics';
+import { prisma } from '../src/interfaces/controllers/helpers';
+import { sessionService } from '../src/application/services/SessionService';
 
 describe('Fase 1 Motor de Aforo y Transferencia por Cilindros', () => {
   const thermo = new CalculateThermodynamicTransferUseCase();
@@ -64,7 +66,6 @@ describe('Fase 1 Motor de Aforo y Transferencia por Cilindros', () => {
   it('elimina faltantes fantasma por enfriamiento térmico entre Sabanas (42°C) y llegada a EDS (30°C)', () => {
     const volumeLiters = 27840;
     const hotLoaded = thermo.calculateInstantInventory(250, 42, volumeLiters, 1.01325);
-    // Al enfriarse de 42°C (315.15 K) a 30°C (303.15 K), la presión cae aprox ~18-22 bar manteniendo masa similar
     const cooledArrival = thermo.calculateInstantInventory(230.5, 30, volumeLiters, 1.01325);
 
     const diffPct = Math.abs((cooledArrival.volumeSm3 - hotLoaded.volumeSm3) / hotLoaded.volumeSm3) * 100;
@@ -85,6 +86,7 @@ describe('Fase 1 Motor de Aforo y Transferencia por Cilindros', () => {
 describe('Protección JWT en nuevos endpoints Fase 1', () => {
   let server: Server;
   let baseUrl: string;
+  let hijaUserId: string;
 
   beforeAll(async () => {
     await new Promise<void>((resolve) => {
@@ -94,9 +96,26 @@ describe('Protección JWT en nuevos endpoints Fase 1', () => {
         resolve();
       });
     });
+
+    const hijaStation = await prisma.station.findFirst({ where: { stationType: 'HIJA' } });
+    const passwordHash = await bcrypt.hash('TestPass123!', 10);
+    const created = await prisma.user.create({
+      data: {
+        username: `qa_v1_hija_${Date.now()}`,
+        passwordHash,
+        fullName: 'QA Hija Operator',
+        role: 'OPERATOR',
+        stationId: hijaStation?.id ?? null,
+        active: true,
+      },
+    });
+    hijaUserId = created.id;
   });
 
   afterAll(async () => {
+    if (hijaUserId) {
+      await prisma.user.deleteMany({ where: { id: hijaUserId } });
+    }
     if (server) {
       await new Promise<void>((resolve, reject) => {
         server.close((err) => (err ? reject(err) : resolve()));
@@ -123,24 +142,19 @@ describe('Protección JWT en nuevos endpoints Fase 1', () => {
     }
   });
 
-  it('bloquea con 403 a STATION_USER en rutas exclusivas de ADMIN y a HIJA al crear viajes', async () => {
-    const secret = process.env.JWT_SECRET || 'fallback_secret_do_not_use_in_prod';
-    const hijaToken = jwt.sign(
-      {
-        id: 'station-user-1',
-        username: 'lamota_op',
-        role: 'STATION_USER',
-        stationId: 'station-hija-id',
-        stationName: 'EDS La Mota',
-        stationType: 'HIJA',
-      },
-      secret,
-      { expiresIn: '1h' }
-    );
+  it('bloquea con 403 a OPERATOR HIJA en rutas administrativas y al intentar crear viajes', async () => {
+    const user = await prisma.user.findUniqueOrThrow({
+      where: { id: hijaUserId },
+      include: { station: true },
+    });
+    const session = await sessionService.createSession(user, {
+      userAgent: 'Vitest/1.0',
+      ipAddress: '127.0.0.1',
+    });
 
     const headers = {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${hijaToken}`,
+      Authorization: `Bearer ${session.accessToken}`,
     };
 
     const usersRes = await fetch(`${baseUrl}/api/v1/users`, { headers });
@@ -163,5 +177,5 @@ describe('Protección JWT en nuevos endpoints Fase 1', () => {
       }),
     });
     expect(createTripRes.status).toBe(403);
-  });
+  }, 20000);
 });

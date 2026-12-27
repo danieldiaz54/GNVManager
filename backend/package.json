@@ -15,7 +15,7 @@
     "db:migrate:prod": "dotenv -e .env.production -- prisma migrate deploy",
     "db:push:prod": "dotenv -e .env.production -- prisma db push",
     "db:seed:prod": "dotenv -e .env.production -- tsx prisma/seed.ts && dotenv -e .env.production -- tsx prisma/seed-storage.ts",
-    "test": "vitest run",
+    "test": "dotenv -e .env.development -- vitest run --no-file-parallelism --hookTimeout=30000 --testTimeout=60000",
     "postinstall": "prisma generate"
   },
   "keywords": [],
@@ -26,6 +26,8 @@
     "@prisma/client": "^6.19.3",
     "bcrypt": "^6.0.0",
     "bcryptjs": "^3.0.3",
+    "compression": "^1.8.2",
+    "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
@@ -39,6 +41,8 @@
   "devDependencies": {
     "@types/bcrypt": "^6.0.0",
     "@types/bcryptjs": "^2.4.6",
+    "@types/compression": "^1.8.1",
+    "@types/cookie-parser": "^1.4.10",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/json2csv": "^5.0.7",

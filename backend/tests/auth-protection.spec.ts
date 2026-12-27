@@ -1,11 +1,15 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { AddressInfo } from 'net';
 import type { Server } from 'http';
+import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import app from '../src/infrastructure/webserver/server';
+import { prisma } from '../src/interfaces/controllers/helpers';
+import { getJwtSecret, sessionService } from '../src/application/services/SessionService';
 
 let server: Server;
 let baseUrl: string;
+let testUserId: string;
 
 beforeAll(async () => {
   await new Promise<void>((resolve) => {
@@ -15,9 +19,24 @@ beforeAll(async () => {
       resolve();
     });
   });
+
+  const passwordHash = await bcrypt.hash('TestPass123!', 10);
+  const created = await prisma.user.create({
+    data: {
+      username: `qa_auth_prot_${Date.now()}`,
+      passwordHash,
+      fullName: 'QA Auth Protection User',
+      role: 'SUPER_ADMIN',
+      active: true,
+    },
+  });
+  testUserId = created.id;
 });
 
 afterAll(async () => {
+  if (testUserId) {
+    await prisma.user.deleteMany({ where: { id: testUserId } });
+  }
   if (server) {
     await new Promise<void>((resolve, reject) => {
       server.close((err) => (err ? reject(err) : resolve()));
@@ -51,22 +70,35 @@ describe('API JWT Route Protection', () => {
     }
   });
 
-  it('rejects invalid or expired Bearer tokens with 401', async () => {
-    const res = await fetch(`${baseUrl}/api/v1/storage-modules`, {
+  it('rejects invalid, expired, or sessionless (missing sid) Bearer tokens with 401', async () => {
+    const invalidRes = await fetch(`${baseUrl}/api/v1/storage-modules`, {
       headers: { Authorization: 'Bearer invalid.jwt.token' },
     });
-    expect(res.status).toBe(401);
+    expect(invalidRes.status).toBe(401);
+
+    const sessionlessToken = jwt.sign(
+      { id: testUserId, role: 'SUPER_ADMIN' },
+      getJwtSecret(),
+      { expiresIn: '15m' }
+    );
+    const sessionlessRes = await fetch(`${baseUrl}/api/v1/storage-modules`, {
+      headers: { Authorization: `Bearer ${sessionlessToken}` },
+    });
+    expect(sessionlessRes.status).toBe(401);
   });
 
-  it('allows authenticated thermodynamic calculation with a valid JWT', async () => {
-    const secret = process.env.JWT_SECRET || 'fallback_secret_do_not_use_in_prod';
-    const token = jwt.sign({ id: 'test-user-id', role: 'admin' }, secret, { expiresIn: '1h' });
+  it('allows authenticated thermodynamic calculation with a valid stateful session JWT', async () => {
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: testUserId } });
+    const session = await sessionService.createSession(user, {
+      userAgent: 'Vitest/1.0',
+      ipAddress: '127.0.0.1',
+    });
 
     const res = await fetch(`${baseUrl}/api/v1/thermodynamics/calculate`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
+        Authorization: `Bearer ${session.accessToken}`,
       },
       body: JSON.stringify({
         operationType: 'CARGUE',
@@ -84,5 +116,5 @@ describe('API JWT Route Protection', () => {
     expect(body.success).toBe(true);
     expect(body.data.volumeTransferredSm3).toBeGreaterThan(0);
     expect(body.data.massTransferredKg).toBeGreaterThan(0);
-  });
+  }, 15000);
 });

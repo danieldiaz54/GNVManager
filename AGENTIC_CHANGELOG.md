@@ -9,6 +9,11 @@
 - **`.agents/docs-oracle/persona.md`**: Documentado el mapa exacto de carpetas en Google Drive (`01_Fuentes_y_Cromatografias`, `02_Almacenamiento_y_Fichas`, `03_Formatos_Operativos`, `04_Reuniones_y_Visitas`, `99_Varios`) y la directiva obligatoria `gdrive readonly` para sesiones remotas en la nube.
 - **`backend/.env.development.example`**: Añadida plantilla comentada de conexión para Supabase Dev (pooler `:6543` y directa `:5432`, sin credenciales reales).
 
+## [2026-12-28] - Remote Iteration Workflow & Vercel Preview Governance
+
+### Changed
+- **`AGENTS.md`**: Añadida la Regla 6 en la Sección 0 formalizando el flujo de iteración en sesiones remotas: validación en VM (Docker PostgreSQL local o Supabase Dev), **Vercel Preview Deployments** por rama activa (`feat/*`, `fix/*`) conectados a **Supabase `GNV Manager - DEV`** para QA manual en navegador sin hacer merge a `dev`, integración en `dev` únicamente tras validación y sincronización local mediante `git pull origin dev`.
+
 ## [2026-12-07] - Performance, Scalability, SOLID & Decoupled Reusability Governance
 
 ### Added

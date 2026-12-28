@@ -20,21 +20,37 @@ if (fs.existsSync(specificEnvPath)) {
 
 import express, { Request, Response, NextFunction } from 'express';
 import helmet from 'helmet';
+import compression from 'compression';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
+import { getJwtSecret } from '../../application/services/SessionService';
+import { disconnectPrisma } from '../database/prismaClient';
 import authRoutes from './routes/auth.routes';
 import thermodynamicRoutes from './routes/thermodynamic.routes';
 import reconciliationRoutes from './routes/reconciliation.routes';
 import { gasProfileRoutes } from './routes/gas-profile.routes';
 import { storageModuleRoutes } from './routes/storage-module.routes';
+import { stationRoutes } from './routes/station.routes';
+import { trailerRoutes } from './routes/trailer.routes';
+import { tripRoutes } from './routes/trip.routes';
+import { userRoutes } from './routes/user.routes';
+
+// Fail-fast si falta JWT_SECRET en runtime real
+getJwtSecret();
 
 const app = express();
 
-// 1. Hardening de Cabeceras HTTP (Helmet)
-app.use(helmet());
+// 0. Confianza en reverse proxy (Railway/Vercel) para IP real en rate-limit y auditoría de sesiones
+app.set('trust proxy', 1);
 
-// 2. Parseo de JSON seguro (Rechaza payloads inmensos)
-app.use(express.json({ limit: '10kb' }));
+// 1. Hardening de Cabeceras HTTP (Helmet) y Compresión Gzip
+app.use(helmet());
+app.use(compression());
+
+// 2. Parseo de JSON y Cookies HttpOnly
+app.use(express.json({ limit: '50kb' }));
+app.use(cookieParser());
 
 // 3. Control de Acceso (CORS) - Admite múltiples orígenes o comodines Vercel
 const rawOrigins = process.env.CORS_ORIGINS || 'http://localhost:5173';
@@ -56,11 +72,12 @@ const corsOptions: cors.CorsOptions = {
 };
 app.use(cors(corsOptions));
 
-// 4. Rate Limiting (Seguridad en Login y Alto Rendimiento para Cálculos Internos)
+// 4. Rate Limiting (Protección contra fuerza bruta en Login: 10 fallos / 15 min)
 const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutos
-  max: 50, // 50 intentos en login
-  message: { success: false, error: 'Demasiados intentos de acceso, intente de nuevo en 15 minutos.' },
+  windowMs: 15 * 60 * 1000,
+  max: process.env.VITEST ? 1000 : 10,
+  skipSuccessfulRequests: true,
+  message: { success: false, error: 'Demasiados intentos fallidos de acceso, intenta de nuevo en 15 minutos.' },
   standardHeaders: true,
   legacyHeaders: false,
 });
@@ -82,6 +99,10 @@ app.use('/api/v1/thermodynamics', thermodynamicRoutes);
 app.use('/api/v1/reconciliation', reconciliationRoutes);
 app.use('/api/v1/gas-profiles', gasProfileRoutes);
 app.use('/api/v1/storage-modules', storageModuleRoutes);
+app.use('/api/v1/stations', stationRoutes);
+app.use('/api/v1/trailers', trailerRoutes);
+app.use('/api/v1/trips', tripRoutes);
+app.use('/api/v1/users', userRoutes);
 
 // Ruta base para Health Check
 app.get('/api/v1/health', (req: Request, res: Response) => {
@@ -89,21 +110,30 @@ app.get('/api/v1/health', (req: Request, res: Response) => {
 });
 
 // Middleware Global de Manejo de Errores
-app.use((err: any, req: Request, res: Response, next: NextFunction) => {
-  console.error(err.stack);
+app.use((err: { status?: number; message?: string; stack?: string }, _req: Request, res: Response, _next: NextFunction) => {
+  console.error(err.stack ?? err);
   res.status(err.status || 500).json({
-    error: {
-      message: err.message || 'Internal Server Error',
-      ...(process.env.NODE_ENV === 'development' && { stack: err.stack }),
-    },
+    success: false,
+    error: err.message || 'Internal Server Error',
+    ...(process.env.NODE_ENV === 'development' && err.stack ? { stack: err.stack } : {}),
   });
 });
 
-if (process.env.VERCEL !== "1" && !process.env.VITEST) {
+if (process.env.VERCEL !== '1' && !process.env.VITEST) {
   const PORT = process.env.PORT || 3000;
-  app.listen(PORT, () => {
+  const serverInstance = app.listen(PORT, () => {
     console.log(`[Seguridad Activada] Servidor escuchando en el puerto ${PORT}`);
   });
+
+  const shutdown = (signal: string) => {
+    console.log(`[Shutdown] Señal ${signal} recibida. Cerrando servidor y conexiones DB...`);
+    serverInstance.close(() => {
+      void disconnectPrisma().finally(() => process.exit(0));
+    });
+  };
+
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+  process.once('SIGINT', () => shutdown('SIGINT'));
 }
 
 export default app;

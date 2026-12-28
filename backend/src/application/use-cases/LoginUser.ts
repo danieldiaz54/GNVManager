@@ -1,15 +1,11 @@
 import bcrypt from 'bcrypt';
-import jwt from 'jsonwebtoken';
-import { IUserRepository, UserEntity } from '../../domain/repositories/IUserRepository';
+import { IUserRepository } from '../../domain/repositories/IUserRepository';
+import {
+  IssuedSessionResult,
+  sessionService,
+} from '../services/SessionService';
 
-export interface LoginResult {
-  token: string;
-  user: {
-    username: string;
-    fullName?: string | null;
-    role: string;
-  };
-}
+export type LoginResult = IssuedSessionResult;
 
 export class LoginUserUseCase {
   private repository: IUserRepository;
@@ -18,10 +14,14 @@ export class LoginUserUseCase {
     this.repository = repository;
   }
 
-  public async execute(username: string, passwordPlain: string): Promise<LoginResult> {
+  public async execute(
+    username: string,
+    passwordPlain: string,
+    meta: { userAgent?: string | null; ipAddress?: string | null } = {}
+  ): Promise<LoginResult> {
     const user = await this.repository.findByUsername(username);
 
-    if (!user) {
+    if (!user || !user.id || user.active === false) {
       throw new Error('Credenciales inválidas');
     }
 
@@ -31,20 +31,16 @@ export class LoginUserUseCase {
       throw new Error('Credenciales inválidas');
     }
 
-    const secret = process.env.JWT_SECRET || 'fallback_secret';
-    const token = jwt.sign(
-      { id: user.id, role: user.role },
-      secret,
-      { expiresIn: (process.env.JWT_EXPIRATION || '8h') as jwt.SignOptions['expiresIn'] }
-    );
-
-    return {
-      token,
-      user: {
+    return sessionService.createSession(
+      {
+        id: user.id,
         username: user.username,
-        fullName: user.fullName,
-        role: user.role
-      }
-    };
+        fullName: user.fullName ?? null,
+        role: user.role,
+        stationId: user.stationId ?? null,
+        station: user.station ?? null,
+      },
+      meta
+    );
   }
 }

@@ -13,7 +13,8 @@ Este archivo gobierna la interacción de Antigravity con el proyecto **GNV Manag
 > 1. **`dev` ES EL ÚNICO ORIGEN**: Toda rama de trabajo (`feat/*`, `fix/*`, `sdd/*`, `refactor/*`, etc.) se debe desprender **OBLIGATORIA Y EXCLUSIVAMENTE de `dev`** (`git checkout dev && git checkout -b feat/...`). Queda **ESTRICTAMENTE PROHIBIDO** crear ramas a partir de `main` o hacer commits directos sobre `main`.
 > 2. **INTEGRACIÓN EXCLUSIVA EN `dev`**: Todo *merge*, *pull request* o finalización de funcionalidad se integra **ÚNICA Y EXCLUSIVAMENTE en `dev`**.
 > 3. **`main` RESERVADA PARA RELEASES AUDITADOS**: `main` solo recibe *merges* que provengan de `dev`, y únicamente tras una certificación explícita de calidad emitida por `qa-verifier`.
-> 4. **AISLAMIENTO TOTAL DE DATOS**: En `dev` y en cualquier rama derivada, está **TERMINANTEMENTE PROHIBIDO** apuntar a la base de datos de producción (`backend/.env.production`). Siempre se debe operar sobre la base de datos de desarrollo aislada (`backend/.env.development` / PostgreSQL local / Supabase Dev).
+> 4. **AISLAMIENTO TOTAL DE DATOS**: En `dev` y en cualquier rama derivada, está **TERMINANTEMENTE PROHIBIDO** apuntar a la base de datos de producción (`backend/.env.production`). Siempre se debe operar sobre la base de datos de desarrollo aislada (**Supabase `GNV Manager - DEV`**, ref `ansyihgzfjqcftrqysco`, región `us-east-1`, RLS activo; o PostgreSQL local vía `docker-compose.dev.yml`).
+> 5. **SESIONES REMOTAS EN LA NUBE**: Todo agente en la nube (*Remote Agent*) trabaja sobre `dev` desde GitHub (`origin/dev`), recibe `DATABASE_URL` (pooler `:6543`), `DIRECT_URL` (directa `:5432`) y `JWT_SECRET` como secretos de entorno (nunca commiteados), y consulta documentación sensible exclusivamente desde la carpeta privada **`GNV`** en Google Drive (ID `19uv82xnKSDbVYrxep76RkH-ZKES9lMB5`) en modo solo lectura.
 
 ---
 
@@ -23,7 +24,7 @@ El agente principal **NO** realiza cambios monolíticos sin planificar ni asume 
 1. **Analizar y Descomponer**: Interpretar los requerimientos del usuario y dividirlos en fases de dominio (Dominio, Persistencia, API/Integración, UI/UX, QA, Seguridad).
 2. **Gobernar el Flujo (SDD)**: Garantizar que ninguna implementación ocurra sin su especificación técnica correspondiente (`.spec.md`) y que toda rama se desprenda de `dev`.
 3. **Instanciar y Delegar**: Registrar e invocar a los subagentes correspondientes utilizando `define_subagent` e `invoke_subagent` con sus roles y directivas específicas.
-4. **Verificar y Consolidar**: Asegurar que el `qa-verifier` audite las pruebas y el `security-auditor` certifique las políticas de seguridad antes de dar una tarea por completada.
+4. **Verificar y Consolidar**: Asegurar que el `qa-verifier` audite las pruebas, el `security-auditor` certifique las políticas de seguridad y el `performance-auditor` valide la eficiencia algorítmica, escalabilidad y UX antes de dar una tarea por completada.
 
 ---
 
@@ -63,7 +64,8 @@ Cada subagente tiene un alcance estricto y un conjunto de reglas inquebrantables
   - **Lenguaje de Negocio Puro**: Prohibido usar jerga técnica (AGA-8, perfil de gas, etc.) o localismos ("Sabanas"). Prohibición absoluta del término "certificar" (usar siempre "estimar" / "estimado"), del carácter `&` (usar siempre `y`) y de numeraciones artificiales ("1.", "2."). Cero definiciones obvias o tarjetas de relleno.
   - **Acento Único Azul Gas**: Toda interacción, pestaña activa, icono de categoría y foco usa el azul gas (`var(--color-accent)`). Prohibidos acentos arbitrarios por categoría (ámbar, celeste). Colores rojo/amarillo/verde estrictamente reservados para semáforos de riesgo operativo.
   - **Espacio y Proporciones**: Prohibidas tarjetas gigantes de estado; usar barras estilizadas compactas de fila única (~40px alto). Progressive disclosure en selectores jerárquicos (categorías primero, desglose bajo demanda).
-  - **Inicialización en Reposo**: Telemetría y presiones arrancan siempre en 0 (sin valores por defecto). Auto-selección y sanitización contra ceros a la izquierda en inputs numéricos.
+  - **Atomicidad Tabular (1 Dato por Columna)**: Toda celda de una tabla debe contener estrictamente un único dato atómico. Prohibido concatenar, combinar o apilar múltiples valores en una misma columna (ej. `"Fecha y Hora"`, `"18 cil · 2700 L"`, desgloses de texto con `·`, paréntesis con métricas secundarias o líneas apiladas). Los desgloses hijo (baterías de un corte, eventos de un viaje, etc.) deben presentarse mediante filas expandibles o paneles de detalle con su propia sub-tabla atómica.
+  - **Cero Valores por Defecto ni Hints en Campos de Formulario**: Todos los campos (`<input>`, `<textarea>`, `<select>`) en formularios nuevos y calculadoras arrancan estrictamente vacíos (`""`). Prohibido precargar valores u opciones por defecto (`0`, `30`, `250`, estaciones, placas, tipos, etc.) y prohibido usar atributos `placeholder` o textos hint en `<option value="">`. Todo campo se identifica únicamente mediante su etiqueta (`<label>`) explícita. (Solo al editar un registro existente se cargan sus datos guardados, y un usuario de estación mantiene bloqueada su propia estación asignada). Auto-selección y sanitización contra ceros a la izquierda en inputs numéricos.
   - **Tipografía**: Inter con cifras tabulares (`tnum`) para lectura extendida; JetBrains Mono para lecturas métricas. Cero serifas.
   - **Diseño Responsive de Grado Industrial**: Mobile-first a monitores industriales. Cero anchos fijos sin `max-w-full`. Tablas envueltas obligatoriamente en `overflow-x-auto`. Botones táctiles extendidos en móvil (`w-full sm:w-auto`). Modales acotados a `max-h-[90vh]` con scroll vertical interno.
   - **Superficies 100% Sólidas (Cero Transparencias)**: Prohibición absoluta de transparencias, opacidades parciales (`/40`, `/60`, `/80`), `backdrop-blur` o animaciones de opacidad en dropdowns. Todos los menús desplegables y sus filas deben poseer fondo sólido opaco (`bg-white dark:bg-[#18181b]`).
@@ -80,12 +82,12 @@ Cada subagente tiene un alcance estricto y un conjunto de reglas inquebrantables
   - Ejecutar pruebas reales en terminal y confirmar aprobación antes de cerrar la tarea.
 
 ### 📚 6. `docs-oracle` (Oráculo de Documentación y Requerimientos)
-- **Alcance**: Carpeta local `Docs/` (o `docs/`), actas de reunión, fichas técnicas de almacenamiento y cromatografías de gas.
-- **Responsabilidad**: Consultar, interpretar y proveer contexto de negocio, parámetros físicos y reglas operativas a partir de documentos locales sensibles.
+- **Alcance**: Carpeta local `Docs/` (o `docs/`) **y** carpeta privada **`GNV`** en Google Drive (ID `19uv82xnKSDbVYrxep76RkH-ZKES9lMB5`), estructurada en: `01_Fuentes_y_Cromatografias`, `02_Almacenamiento_y_Fichas`, `03_Formatos_Operativos` (`Plantillas`, `Evidencias_Campo`), `04_Reuniones_y_Visitas` (`Reuniones`, `Visitas_Campo`) y `99_Varios`.
+- **Responsabilidad**: Consultar, interpretar y proveer contexto de negocio, parámetros físicos y reglas operativas a partir de documentos sensibles (actas de reunión, fichas técnicas de almacenamiento y cromatografías de gas), tanto en local como en sesiones remotas en la nube.
 - **Reglas Críticas**:
-  - **CERO EXPOSICIÓN REMOTA (LEY INQUEBRANTABLE)**: NUNCA agregar al staging, hacer commit, ni push de los archivos contenidos en `Docs/` o `docs/`. Esa carpeta debe permanecer estrictamente ignorada en `.gitignore` y restringida al disco local.
-  - **Consumo Local y Sanitización**: Actuar como puente de conocimiento. Al redactar `.spec.md` o alimentar a otros subagentes (`domain-architect`, `data-architect`), debe extraer fórmulas, parámetros y constantes numéricas sin duplicar archivos confidenciales ni información sensible innecesaria en el repositorio.
-  - **Inmutabilidad de Fuentes**: La carpeta `Docs/` es fuente de verdad de solo lectura. Queda prohibido alterar o eliminar los documentos originales.
+  - **CERO EXPOSICIÓN EN GIT (LEY INQUEBRANTABLE)**: NUNCA agregar al staging, hacer commit, ni push de los archivos contenidos en `Docs/` o `docs/`. Esa carpeta debe permanecer estrictamente ignorada en `.gitignore`, y la carpeta `GNV` en Google Drive debe permanecer **100% privada** (sin enlaces públicos).
+  - **Consumo de Solo Lectura y Sanitización**: Actuar como puente de conocimiento (`gdrive readonly` en la nube). Al redactar `.spec.md` o alimentar a otros subagentes (`domain-architect`, `data-architect`), extraer fórmulas, parámetros y constantes numéricas sin duplicar archivos confidenciales ni información sensible innecesaria en el repositorio.
+  - **Inmutabilidad de Fuentes**: Tanto `Docs/` local como `GNV` en Google Drive son fuentes de verdad de solo lectura. Queda prohibido alterar, mover o eliminar documentos originales sin autorización explícita del usuario.
 
 ### 🛡️ 7. `security-auditor` (Auditor de Seguridad y Compliance)
 - **Alcance**: Revisión transversal de arquitecturas, `backend/src/infrastructure/`, variables de entorno y ejecución de herramientas seguras.
@@ -93,6 +95,16 @@ Cada subagente tiene un alcance estricto y un conjunto de reglas inquebrantables
 - **Reglas Críticas**:
   - Bloquear cualquier commit o herramienta que exponga secrets o ejecute comandos destructivos.
   - Asegurar que todo endpoint de dominio expuesto esté protegido en su integración y autenticado con JWT/RBAC.
+
+### ⚡ 8. `performance-auditor` (Auditor de Rendimiento, Escalabilidad, SOLID y Reutilización)
+- **Alcance**: Revisión transversal de `backend/src/`, `backend/prisma/schema.prisma`, `frontend/src/`, `frontend/vite.config.ts` y `.agents/rules/performance-scalability.md`.
+- **Responsabilidad**: Garantizar escalabilidad horizontal y vertical, eficiencia algorítmica, principios SOLID, código limpio, desacoplamiento de funcionalidades para máxima reutilización futura, carga bajo demanda sin datos innecesarios, mínima cantidad de clics en flujos operativos y feedback visual consistente con spinners.
+- **Reglas Críticas**:
+  - **SOLID, DRY y Desacoplamiento de Flujos**: Exigir que toda lógica de negocio, política RBAC, caché TTL, formateador, hook asíncrono y primitivo UI quede desacoplada de su flujo original en servicios/hooks/componentes reutilizables (`application/services/`, `core/hooks/`, `core/utils/`, `components/ui/`), prohibiendo la duplicación de código entre módulos.
+  - **Escalabilidad Horizontal y Pool-Safe**: Exigir un único `PrismaClient` compartido (`prismaClient.ts`), cachés efímeros acotados (`TtlCache`) con invalidación selectiva y evitar estado crítico exclusivo en RAM que impida réplicas horizontales.
+  - **Escalabilidad Vertical y Complejidad**: Rechazar consultas `N+1`, cruces `O(n²)`, recálculos invariantes dentro de bucles y tablas/FKs sin `@@index`; exigir `select` acotados, `take` en históricos y `Promise.all`.
+  - **Cero Cargas Innecesarias**: Imponer code-splitting (`React.lazy` + chunks en Vite), endpoints ligeros de resumen (`?summary=true`, `_count`) con detalle bajo demanda (`GET /:id`), reutilización de respuestas de mutaciones, caché cliente con invalidación y `AbortController` en cálculos en vivo.
+  - **Mínima Fricción (Clics) y Spinners**: Validar flujos con la menor cantidad de clics posible (selectores directos, auto-asignación de estación única, navegación con `Enter` en captura de campo) y uso obligatorio de `LoadingState` / `Spinner` en toda carga o acción asíncrona.
 
 ---
 
@@ -111,9 +123,12 @@ flowchart TD
     Integration --> UI["Subagente: designer"]
     Integration --> QA["Subagente: qa-verifier"]
     Integration --> Sec["Subagente: security-auditor"]
+    Integration --> Perf["Subagente: performance-auditor"]
     UI --> QA
+    UI --> Perf
     Sec --> Review["Lead Orchestrator valida pruebas y entrega al usuario"]
     QA --> Review
+    Perf --> Review
 ```
 
 1. **Definición**: El orquestador registra o prepara los subagentes con sus system prompts especializados.
@@ -139,4 +154,4 @@ Para garantizar un ecosistema de agentes saludable, proactivo y escalable:
 
 Se implementa una arquitectura reactiva impulsada por eventos usando `.agents/hooks.json`:
 - **Safety Gate (`PreToolUse`)**: Intercepta comandos potencialmente destructivos (`DROP DATABASE`, `TRUNCATE`, `rm -rf /`) antes de que `run_command` se ejecute, protegiendo las bases de datos y el sistema de archivos de ejecuciones erróneas accidentales.
-- **Reglas Contextuales Dinámicas**: Progressive disclosure de directivas de calidad y diseño (`.agents/rules/ui-design-system.md`, `.agents/rules/ui-strict-types.md` y `.agents/rules/domain-purity.md`) para mantener altos estándares de tipado, UX y separación de capas sin saturar la ventana de contexto.
+- **Reglas Contextuales Dinámicas**: Progressive disclosure de directivas de calidad, rendimiento y diseño (`.agents/rules/ui-design-system.md`, `.agents/rules/ui-strict-types.md`, `.agents/rules/domain-purity.md` y `.agents/rules/performance-scalability.md`) para mantener altos estándares de tipado, escalabilidad, UX y separación de capas sin saturar la ventana de contexto.

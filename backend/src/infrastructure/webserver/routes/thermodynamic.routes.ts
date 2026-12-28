@@ -12,5 +12,6 @@ router.use(requireAuth);
 
 router.post('/calculate', thermodynamicController.calculateTransfer);
 router.post('/calculate-batch', thermodynamicController.calculateBatch);
+router.post('/aforo-instant', thermodynamicController.calculateInstantAforo);
 
 export default router;
